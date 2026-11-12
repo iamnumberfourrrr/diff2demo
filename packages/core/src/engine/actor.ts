@@ -1,0 +1,188 @@
+// Performs Actions on the Target App. Paced (Recording: gliding cursor, typing delay) or not (Rehearsal).
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Locator, Page } from 'playwright';
+import type { Action, Box, Point } from '../plan/types.ts';
+import type { Viewport } from './browser.ts';
+import { locate } from './locate.ts';
+
+export type TargetField = 'selector' | 'to';
+
+export class ActionError extends Error {
+  readonly kind: 'not-found' | 'failed';
+  readonly field?: TargetField | 'waitFor';
+  readonly selector?: string;
+  constructor(kind: 'not-found' | 'failed', message: string, field?: TargetField | 'waitFor', selector?: string) {
+    super(message);
+    this.kind = kind;
+    this.field = field;
+    this.selector = selector;
+  }
+}
+
+export interface ActorOptions {
+  page: Page;
+  viewport: Viewport;
+  baseUrl: string;
+  paced: boolean;
+  /** Called with every resolved target, e.g. to record its Fingerprint. */
+  onTarget?: (action: Action, field: TargetField, loc: Locator, box: Box) => Promise<void>;
+}
+
+/** Bottom band covered by the caption and top band, where a target is scrolled out of. */
+const CAPTION_BAND = 110, TOP_BAND = 60;
+const FIND_TIMEOUT = 6000;
+const PASSIVE: Record<string, true> = { highlight: true, hover: true, scroll: true, wait: true };
+
+export class Actor {
+  readonly o: ActorOptions;
+  mouse: { x: number; y: number };
+  /** Epoch ms at which the current Step's Narration ends (Recording). */
+  narrationEnds = 0;
+  /** The last element pointed at in the current Step. */
+  lastBox: Box | null = null;
+  private captionText = '';
+
+  constructor(o: ActorOptions) {
+    this.o = o;
+    this.mouse = { x: o.viewport.width / 2, y: o.viewport.height / 2 };
+  }
+
+  url(p: string): string { return new URL(p, this.o.baseUrl).toString(); }
+
+  async caption(text: string): Promise<void> {
+    this.captionText = text;
+    await this.o.page.evaluate((t) => window.__d2d?.caption(t), text).catch(() => {});
+  }
+
+  async ring(box: Box | null): Promise<void> {
+    await this.o.page.evaluate((b) => window.__d2d?.ring(b), box).catch(() => {});
+  }
+
+  async perform(a: Action): Promise<void> {
+    const { page, paced } = this.o;
+    switch (a.action) {
+      case 'goto':
+        await page.goto(this.url(a.path), { waitUntil: 'load', timeout: 30_000 })
+          .catch((e: Error) => { throw new ActionError('failed', `goto ${a.path}: ${e.message.split('\n')[0]}`); });
+        await this.quiet();
+        await this.moveTo(this.mouse);
+        if (this.captionText) await this.caption(this.captionText);
+        return;
+      case 'wait':
+        if (a.seconds) await sleep(a.seconds * 1000);
+        if (a.until === 'narration' && paced) await sleep(Math.max(0, this.narrationEnds - Date.now()));
+        return;
+    }
+    if (a.action === 'scroll' && !a.selector) {
+      await page.mouse.wheel(0, a.by ?? this.o.viewport.height * 0.6);
+      await sleep(paced ? 700 : 300);
+      return;
+    }
+    if (a.action === 'press' && !a.selector) {
+      await page.keyboard.press(a.key);
+      await this.quiet();
+      return;
+    }
+
+    const { loc, box } = await this.resolve(a, 'selector', a.selector!);
+    const point = at(box, a.at);
+    if (a.action !== 'drag') await this.ring(box);
+    await this.glide(point);
+    if (paced) await sleep(250);
+    try {
+      switch (a.action) {
+        case 'click': await this.click(point); break;
+        case 'fill':
+          await this.click(point);
+          await loc.fill('', { timeout: 3000 });
+          await page.keyboard.type(a.value, { delay: paced ? 55 : 0 });
+          break;
+        case 'select': await loc.selectOption(a.value, { timeout: 3000 }); break;
+        case 'press': await loc.press(a.key, { timeout: 3000 }); break;
+        case 'drag': {
+          await page.mouse.down();
+          await sleep(150);
+          await this.glide({ x: point.x + 12, y: point.y + 12 }, 1);
+          const dest = await this.resolve(a, 'to', a.to);
+          await this.glide(at(dest.box, a.toAt), 0.5);
+          if (paced) await sleep(600);
+          await page.mouse.up();
+          break;
+        }
+      }
+    } catch (e) {
+      if (e instanceof ActionError) throw e;
+      throw new ActionError('failed', `${a.action} ${a.selector}: ${(e as Error).message.split('\n')[0]}`, 'selector', a.selector);
+    }
+    if (a.waitFor) {
+      await locate(page, a.waitFor).waitFor({ state: 'visible', timeout: FIND_TIMEOUT })
+        .catch(() => { throw new ActionError('not-found', `waitFor ${a.waitFor}: never became visible`, 'waitFor', a.waitFor); });
+    }
+    if (!PASSIVE[a.action]) await this.quiet();
+  }
+
+  /** Visible element for a selector, scrolled clear of the caption band. */
+  private async resolve(a: Action, field: TargetField, selector: string): Promise<{ loc: Locator; box: Box }> {
+    const loc = locate(this.o.page, selector);
+    const missing = () => new ActionError('not-found', `${a.action}: no visible element for ${selector}`, field, selector);
+    try {
+      await loc.waitFor({ state: 'visible', timeout: FIND_TIMEOUT });
+    } catch {
+      throw missing();
+    }
+    await loc.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+    let box = await loc.boundingBox();
+    if (!box) throw missing();
+    if (box.y < TOP_BAND || box.y + box.height > this.o.viewport.height - CAPTION_BAND) {
+      await loc.evaluate((e) => e.scrollIntoView({ block: e.getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: 'instant' }));
+      await sleep(this.o.paced ? 450 : 100);
+      box = (await loc.boundingBox()) ?? box;
+    }
+    this.lastBox = box;
+    await this.o.onTarget?.(a, field, loc, box);
+    return { loc, box };
+  }
+
+  private async moveTo(p: { x: number; y: number }): Promise<void> {
+    await this.o.page.mouse.move(p.x, p.y);
+    await this.o.page.evaluate(([x, y]) => window.__d2d?.cursor(x, y), [p.x, p.y]).catch(() => {});
+    this.mouse = p;
+  }
+
+  /** Eased movement so the cursor travels like a hand; one jump when not paced. */
+  private async glide(to: { x: number; y: number }, speed = 1): Promise<void> {
+    if (!this.o.paced) return this.moveTo(to);
+    const from = this.mouse;
+    const n = Math.max(10, Math.min(45, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / (16 * speed))));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      await this.moveTo({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      await sleep(14);
+    }
+  }
+
+  private async click(p: { x: number; y: number }): Promise<void> {
+    await this.o.page.evaluate(([x, y]) => window.__d2d?.ripple(x, y), [p.x, p.y]).catch(() => {});
+    await this.o.page.mouse.down();
+    await sleep(60);
+    await this.o.page.mouse.up();
+  }
+
+  /** "Network idle" stand-in: no pending loads and no busy indicators, or their count steady for a second. */
+  async quiet(): Promise<void> {
+    const { page } = this.o;
+    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
+    let last = -1, steady = 0;
+    for (let i = 0; i < 32; i++) {
+      await sleep(250);
+      const busy = await page.evaluate(() => document.querySelectorAll('[aria-busy="true"],.MuiSkeleton-root,.MuiCircularProgress-root,.spinner,.loading').length).catch(() => 0);
+      steady = busy === last ? steady + 1 : 0;
+      last = busy;
+      if (i >= 1 && (busy === 0 || steady >= 4)) return;
+    }
+  }
+}
+
+function at(b: Box, p: Point = [0.5, 0.5]): { x: number; y: number } {
+  return { x: b.x + b.width * p[0], y: b.y + b.height * p[1] };
+}

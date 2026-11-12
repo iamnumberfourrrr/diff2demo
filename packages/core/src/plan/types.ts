@@ -1,0 +1,62 @@
+// Plan v2: the editable script of a Demo. See GLOSSARY.md for Plan, Step, Action, Setup, Fingerprint.
+
+/** Fractions of an element's box, [fx, fy], 0..1. [0.5, 0.5] is the centre. */
+export type Point = [number, number];
+
+export interface Box { x: number; y: number; width: number; height: number }
+
+/** Identifying traits of an element observed during Rehearsal. */
+export interface Fingerprint {
+  role?: string;
+  name?: string;
+  text?: string;
+  testId?: string;
+  tag: string;
+  /** Position in the viewport, CSS px, when last seen. */
+  box: Box;
+}
+
+/**
+ * Selector syntax: CSS, `text=…`, `role=button[name="Save"]`, or any Playwright selector.
+ * `frame-selector >>> inner-selector` enters an iframe; chains may repeat.
+ */
+interface Targeted {
+  selector: string;
+  fingerprint?: Fingerprint;
+  /** Where on the element the cursor points; default centre. */
+  at?: Point;
+  /** Wait for this selector to be visible after the action. */
+  waitFor?: string;
+}
+
+export type Action =
+  | { action: 'goto'; path: string }
+  | ({ action: 'click' | 'hover' | 'highlight' } & Targeted)
+  | ({ action: 'fill'; value: string } & Targeted)
+  | ({ action: 'select'; value: string } & Targeted)
+  | ({ action: 'press'; key: string } & Partial<Targeted>)
+  | ({ action: 'scroll'; by?: number } & Partial<Targeted>)
+  | ({ action: 'drag'; to: string; toFingerprint?: Fingerprint; toAt?: Point } & Targeted)
+  /** Pause: a fixed number of seconds, or until the Step's Narration has finished. */
+  | { action: 'wait'; seconds?: number; until?: 'narration' };
+
+export type ActionName = Action['action'];
+
+export const ACTION_NAMES: readonly ActionName[] = [
+  'goto', 'click', 'hover', 'highlight', 'fill', 'select', 'press', 'scroll', 'drag', 'wait',
+];
+
+export interface Step {
+  narration: string;
+  actions: Action[];
+}
+
+export interface Plan {
+  version: 2;
+  title: string;
+  /** Path (relative to the base URL) or absolute URL where filming starts. */
+  startPath: string;
+  /** Run before filming; never narrated or shown. */
+  setup?: Action[];
+  steps: Step[];
+}

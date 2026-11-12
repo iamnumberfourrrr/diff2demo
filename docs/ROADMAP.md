@@ -1,0 +1,113 @@
+# diff2demo roadmap
+
+Vocabulary follows [GLOSSARY.md](../GLOSSARY.md). Architectural decisions are in [docs/adr](./adr).
+
+## Product
+
+**For** the developer who opened the change. **Job:** turn a Change (local git range or PR/MR URL) or a Brief into a narrated Demo of any web product, with minimal effort, on their own machine.
+
+**North star:** share of Demos publishable with at most one manual edit. Judged by hand for now; there is no telemetry and no local run history. *Known gap:* trend data cannot be produced until a measurement is chosen.
+
+**Distribution:** private repository and internal install for now, built to open-source standards so a public release under Apache-2.0 is a license flip, not a rewrite:
+
+- every external dependency (planner model, voice, browser) sits behind a provider seam with a non-proprietary option
+- no organization-specific defaults, hosts, or credentials in code
+- no telemetry
+
+**Platforms:** macOS and Linux fully supported; Windows through WSL only.
+
+## Starting point (v0.1)
+
+| Area | Today | Problem for the suite |
+|---|---|---|
+| Input | local `git diff <range>` filtered by a hard-coded JS/web extension list (`plan.js` `UI_GLOBS`) | non-JS stacks invisible; no PR URL or Brief |
+| Planner | shells out to `claude -p` | one vendor CLI, one login |
+| Voice | macOS `say` | macOS only |
+| Recorder | `record.js` (Playwright launch) and `record-cdp.js` (raw CDP relay) with different Action sets | Plans are engine-specific |
+| Failure | failed selector is narrated over a frozen screen | output looks done but is not publishable |
+| Plan | one Action per Step; filler Steps like "And back inline." | — |
+| Embedded surfaces | `mcp-host/` written by hand with captured data | not repeatable |
+| Setup | CLI flags per run | not shared, not discoverable |
+
+## Milestones
+
+```mermaid
+flowchart LR
+  M1[M1 Engine] --> M2[M2 Studio] --> M3[M3 Inputs and Stages]
+```
+
+Every milestone ships with a **dogfood Demo**: a Demo of that milestone's own Change, produced by diff2demo. From M2 on, every PR that touches Studio code also carries a Demo of itself, generated locally and attached by its author. Engine-only PRs are exempt.
+
+### M1: Engine ✓ done (v0.2.0)
+
+TypeScript workspace with packages `core` and `cli` (`studio` arrives in M2). The Plan v2 schema is defined once in `core` and is the contract every later package consumes.
+
+| Epic | Acceptance |
+|---|---|
+| **Plan v2** | A Step is one Narration plus ordered Actions; Plans have Setup. The Action set is the union of today's two recorders (`goto click fill press hover select scroll highlight wait drag`, `at`/`toAt`, `>>>` frame piercing, `text=`). A one-time `convert` rewrites `examples/`, `output/*.plan.json`, and `output/pr-xell-642/*.plan.json` to v2; then the v1 reader is deleted. `mcp-widget.plan.json` converts with "And back inline." merged into the preceding Step. |
+| **One recorder** ([ADR 0001](./adr/0001-one-recording-engine.md)) | One engine with three browser sources: launch, attach to the author's browser, remote. The converted `mcp-widget` Plan records with the same Actions in launch and attach modes. `record.js` and `record-cdp.js` are gone. |
+| **Rehearsal, Repair, Fingerprint** ([ADR 0005](./adr/0005-rehearsal-gates-recording.md)) | Rehearsal runs Setup and Steps with no capture and no voice. Each element-targeting Action records a Fingerprint. A failed Action is matched by Fingerprint first, then sent to the planner for Repair a bounded number of times. Any Step still failing → the run exits non-zero with a per-Step report and **no Recording**. |
+| **Planner** ([ADR 0002](./adr/0002-own-planner-agent-loop.md)) | Own agent loop with read/search/list over the local worktree. Providers: Anthropic, OpenAI-compatible (covers Ollama), Claude Code CLI. Hint still supported. Repair reuses the loop. |
+| **Voice** | Provider seam. Default: a bundled local open voice model that runs on macOS and Linux with no key. Optional: macOS `say`, OpenAI, ElevenLabs. A full render succeeds on a Linux machine with no network voice provider. |
+| **Config and Auth Profiles** ([ADR 0006](./adr/0006-config-and-stages-committed.md)) | `diff2demo init` detects start command, base URL, and UI paths, asks for the rest, and writes the committed config. UI paths replace `UI_GLOBS`, so a Rails/Django/Phoenix template change is planned. `diff2demo auth login <profile>` saves a signed-in identity to the user directory. Provider keys never appear in the repository. |
+| **Outputs** | Per Demo: MP4, SRT, one chapter per Step, a Preview, and a Guide (Markdown, one screenshot per Step). |
+
+**Dogfood Demo:** a feature Change in `sample-app/` plus the MCP widget Stage, rendered end to end by the v2 engine. One Step is deliberately broken (stale selector) so the Demo visibly shows Repair recovering it.
+
+**Shipped:** the dogfood Demos are in `../output/m1-dogfood/`.
+
+- `priorities.*` was planned by the live planner from `sample-app`'s priority Change. Its Step 5 was deliberately broken (`#sort-by-priority`) and repaired, as shown in `priorities.report.md`.
+- `mcp-widget-stage.*` is the MCP widget on its Stage. The same Plan records with the launch, attach, and remote browser sources.
+- A full render passes on Linux (the Playwright noble image, arm64) with the local voice and no API keys.
+
+**Known limits:**
+
+- Recording frames are encoded after capture, so an end-to-end render takes several times the Demo's length (a 34 s Demo took about 70–85 s on an M-series Mac).
+- In attach mode, output is bounded by the size of the author's tab.
+- Only the Claude Code planner has run against a live model. The Anthropic and OpenAI-compatible providers are verified against their wire formats only.
+
+### M2: Studio
+
+`diff2demo studio` serves a local web UI ([ADR 0003](./adr/0003-local-studio-no-hosted-service.md)) over the same `core`.
+
+| Epic | Acceptance |
+|---|---|
+| **Projects** | Open a repository; edit its config in a form; create a Demo from a local Change. |
+| **Step editor** | List of Steps; edit Narration and Actions; reorder; add or remove; edit Setup. Every edit is validated against the Plan v2 schema. |
+| **Element picker** | Clicking an element in the live Target App sets the Action's selector and Fingerprint. |
+| **Voice preview** | Play any Step's Narration in the configured voice before rendering. |
+| **Rehearsal view** | Run Rehearsal; per-Step pass/fail; Repairs shown as diffs of the Plan the author accepts or rejects. |
+| **Re-record one Step** | Re-recording one Step changes only that Step's segment of the Demo; the rest is not re-filmed. |
+| **Render queue** | Queue renders; view the Demo, Preview, and Guide in place. |
+| **Auth Profiles** | Log in to the Target App from the Studio; choose the profile per Demo. |
+
+**Dogfood Demo:** the Studio is itself a Target App. diff2demo films the M2 Change of the Studio, running against its own localhost instance.
+
+### M3: Inputs and Stages
+
+| Epic | Acceptance |
+|---|---|
+| **PR/MR URL** ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)) | GitHub, GitLab, and Bitbucket URLs resolve to the branch fetched into a temporary worktree; planner and start command use that worktree; the worktree is removed afterwards. Preview deployments are ignored. |
+| **Brief** | Create a Demo from a Brief plus the Target App, in both CLI and Studio, with no Change. |
+| **Stages** | When a Change touches a surface that cannot be visited directly, the planner proposes a Stage (page plus captured data). The author reviews it in the Studio and commits it to the repository. Storybook story URLs work as Stages with no authoring. `mcp-host/` is replaced by a committed Stage. |
+
+**Dogfood Demo:** the Studio flow of a Stage proposal, reviewed and committed, followed by the Demo that uses it.
+
+## Later (decided, not scheduled)
+
+- **GitHub Action and PR comment:** headless render on PRs that posts one comment with the Preview, the Demo link, the Plan, and Rehearsal results. Same-repo PRs only; fork PRs are never run ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)). Optional bucket storage (S3/R2/GCS) for permanent links ships with it, since the comment is its only consumer.
+- **Public release:** flip to open source under Apache-2.0.
+
+## Out of scope
+
+Native desktop, mobile, and CLI/terminal surfaces · hosted service · telemetry · native Windows · timeline video editing · preview-deployment Target Apps · API-backed repository reading · renaming (the name stays diff2demo).
+
+## Implementation choices left to the engineer
+
+None of these change product behavior. Decide them in the relevant PR:
+
+- which local voice model to bundle
+- how many Repair attempts to allow by default
+- the config file name and the Stage directory
+- the Studio frontend framework
+- how a single Step's segment is spliced back into an existing Demo

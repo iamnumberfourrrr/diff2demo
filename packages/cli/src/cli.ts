@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+// diff2demo: Change → narrated Demo. See docs/ROADMAP.md and GLOSSARY.md.
+import { parseArgs } from 'node:util';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline/promises';
+import {
+  CONFIG_FILE, DEFAULT_VOICE, RehearsalFailed, configPath, detectProject, displayPath, loadConfig,
+  loginProfile, produce, writeConfig,
+} from '@diff2demo/core';
+import type { BrowserSourceId, PlannerProviderId, ProjectConfig, VoiceProviderId } from '@diff2demo/core';
+
+const HELP = `diff2demo: turn a Change into a narrated Demo.
+
+Usage
+  diff2demo [render] [--range main...HEAD | --plan file.plan.json] [--out demos/feature.mp4] [options]
+  diff2demo plan     [--range main...HEAD] [--out demos/feature.mp4]     write <out>.plan.json only
+  diff2demo rehearse --plan file.plan.json [--out …]                     Rehearse (+ Repair) only
+  diff2demo init     [--yes] [--force]                                   write ${CONFIG_FILE}
+  diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
+
+Options (override ${CONFIG_FILE})
+  --repo DIR            repository of the Change (default .)
+  --hint TEXT           extra direction for the planner
+  --url URL             base URL of the Target App
+  --start CMD           command that starts the Target App
+  --browser SOURCE      launch | attach | remote
+  --endpoint URL        attach: CDP endpoint of your Chrome; remote: browser service endpoint
+  --headed              launch: show the browser
+  --profile NAME        Auth Profile to record as (launch/remote)
+  --voice P[:VOICE]     kokoro | say | openai | elevenlabs, e.g. say:Samantha
+  --planner P[:MODEL]   anthropic | openai | claude-code, e.g. anthropic:claude-sonnet-5-5
+  --planner-url URL     OpenAI-compatible endpoint (e.g. http://localhost:11434/v1 for Ollama)
+`;
+
+const { values: o, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    repo: { type: 'string', default: '.' },
+    range: { type: 'string' },
+    plan: { type: 'string' },
+    out: { type: 'string', default: 'demo.mp4' },
+    hint: { type: 'string' },
+    url: { type: 'string' },
+    start: { type: 'string' },
+    browser: { type: 'string' },
+    endpoint: { type: 'string' },
+    headed: { type: 'boolean' },
+    profile: { type: 'string' },
+    voice: { type: 'string' },
+    planner: { type: 'string' },
+    'planner-url': { type: 'string' },
+    yes: { type: 'boolean', short: 'y', default: false },
+    force: { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+});
+
+const log = (line: string) => console.log(line);
+const repo = path.resolve(o.repo);
+const [command = 'render', ...args] = positionals;
+
+try {
+  if (o.help) console.log(HELP);
+  else if (command === 'render' || command === 'plan' || command === 'rehearse') await render(command);
+  else if (command === 'init') await init();
+  else if (command === 'auth' && args[0] === 'login' && args[1]) await authLogin(args[1]);
+  else { console.error(HELP); process.exitCode = 2; }
+} catch (e) {
+  console.error(`✗ ${(e as Error).message}`);
+  process.exitCode = e instanceof RehearsalFailed ? 3 : 1;
+}
+
+function settings(): ProjectConfig {
+  const file = loadConfig(repo);
+  const url = o.url ?? file?.url;
+  if (!url) throw new Error(`No ${CONFIG_FILE} in ${repo} and no --url. Run: diff2demo init`);
+  const c: ProjectConfig = { ...file, url };
+  if (o.start) c.start = o.start;
+  if (o.browser || o.endpoint || o.headed) {
+    c.browser = { ...(c.browser ?? { source: 'launch' }) };
+    if (o.browser) c.browser.source = o.browser as BrowserSourceId;
+    if (o.endpoint) c.browser.endpoint = o.endpoint;
+    if (o.headed) c.browser.headed = true;
+  }
+  if (o.profile) c.authProfile = o.profile;
+  if (o.voice) {
+    const [provider, voice] = o.voice.split(':');
+    c.voice = { ...(c.voice?.provider === provider ? c.voice : {}), provider: provider as VoiceProviderId, ...(voice && { voice }) };
+  }
+  if (o.planner || o['planner-url']) {
+    const [provider, model] = (o.planner ?? 'openai').split(/:(.*)/s);
+    c.planner = { provider: provider as PlannerProviderId, ...(model && { model }), ...(o['planner-url'] && { baseUrl: o['planner-url'] }) };
+  }
+  return c;
+}
+
+async function render(command: 'render' | 'plan' | 'rehearse') {
+  if (command === 'rehearse' && !o.plan) throw new Error('rehearse needs --plan file.plan.json');
+  const r = await produce({
+    repo, config: settings(), out: path.resolve(o.out), planFile: o.plan, range: o.range, hint: o.hint, log,
+    stopAfter: command === 'render' ? undefined : command,
+  });
+  log(`✓ Plan     ${displayPath(r.planFile)}`);
+  if (r.reportFile) log(`✓ Report   ${displayPath(r.reportFile)}`);
+  for (const f of r.outputs) log(`✓ ${f.endsWith('.mp4') ? 'Demo    ' : f.endsWith('.srt') ? 'Captions' : f.endsWith('.gif') ? 'Preview ' : 'Guide   '} ${displayPath(f)}`);
+}
+
+async function init() {
+  if (existsSync(configPath(repo)) && !o.force) throw new Error(`${CONFIG_FILE} already exists (use --force to replace it)`);
+  const { config, basis } = detectProject(repo);
+  log(`Detected from ${basis}:`);
+  const cfg: ProjectConfig = { ...config, voice: DEFAULT_VOICE };
+  if (!o.yes) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const ask = async (q: string, def: string) => (await rl.question(`  ${q} [${def}]: `)).trim() || def;
+    cfg.url = await ask('Target App URL', cfg.url);
+    const start = await ask('Start command (- for none)', cfg.start ?? '-');
+    if (start === '-') delete cfg.start; else cfg.start = start;
+    cfg.uiPaths = (await ask('UI paths, comma-separated globs (- for the whole Change)', cfg.uiPaths?.join(', ') || '-'))
+      .split(',').map((s) => s.trim()).filter((s) => s && s !== '-');
+    const voice = await ask('Voice (kokoro, say, openai, elevenlabs)', 'kokoro');
+    if (voice !== 'kokoro') cfg.voice = { provider: voice as VoiceProviderId };
+    rl.close();
+  } else {
+    log(`  url ${cfg.url}\n  start ${cfg.start ?? '(none)'}\n  uiPaths ${cfg.uiPaths?.join(', ') || '(whole Change)'}`);
+  }
+  log(`✓ ${displayPath(writeConfig(repo, cfg))}  (commit it; keys and Auth Profiles stay in your user directory)`);
+}
+
+async function authLogin(name: string) {
+  const url = o.url ?? loadConfig(repo)?.url;
+  if (!url) throw new Error('auth login needs --url (or a config with "url")');
+  log(`Sign in to ${url} in the browser window, then press Enter here (or close the window).`);
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const done = rl.question('').then(() => {});
+  const file = await loginProfile(name, url, done);
+  rl.close();
+  log(`✓ Auth Profile "${name}" saved to ${file}`);
+}

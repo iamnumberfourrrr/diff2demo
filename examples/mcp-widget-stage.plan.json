@@ -1,0 +1,240 @@
+{
+  "version": 2,
+  "title": "MCP widget on its Stage",
+  "startPath": "/",
+  "steps": [
+    {
+      "narration": "protoXell now speaks MCP. From any MCP host, a user can run one of seven ready-made prompts, like mechanism dashboard for Idarubicin in A549.",
+      "actions": [
+        {
+          "selector": ".user",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 608,
+              "y": 71,
+              "width": 458,
+              "height": 43
+            },
+            "role": "code",
+            "text": "/mechanism-dashboard drug=Idarubicin cell_line=A549"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "The prompt becomes a single show dashboard call to the protoXell server, which runs every query as the signed-in user.",
+      "actions": [
+        {
+          "selector": ".call",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 214,
+              "y": 130,
+              "width": 286,
+              "height": 34
+            },
+            "text": "protoxell · show_dashboard · 3 panels"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "The result draws right in the chat as an MCP App: one self-contained widget, in protoXell's look, with no network access of its own.",
+      "actions": [
+        {
+          "selector": "#widget >>> .bar",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 215,
+              "y": 180,
+              "width": 850,
+              "height": 43
+            },
+            "text": "Idarubicin (C-PC636362) investigation Fullscreen Open in protoXell"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Dataset access is checked when the dashboard is made. This account can't read L1K, so that panel says so, and lists the datasets it can use.",
+      "actions": [
+        {
+          "selector": "#widget >>> .panel:has([aria-label^=\"Move panel 1\"])",
+          "at": [
+            0.5,
+            0.2
+          ],
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 227,
+              "y": 231,
+              "width": 409,
+              "height": 363
+            },
+            "text": "⠿ 1. Idarubicin: 5 most similar drugs You can't read dataset L1K. Datasets you c"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "The pathway heatmap uses the same red to blue scale as the protoXell app, shared through the branded component package.",
+      "actions": [
+        {
+          "selector": "#widget >>> .panel:has([aria-label^=\"Move panel 2\"])",
+          "at": [
+            0.6,
+            0.5
+          ],
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 644,
+              "y": 231,
+              "width": 409,
+              "height": 363
+            },
+            "role": "button",
+            "name": "Move panel 2. Idarubicin + 5 similar drugs, A549, top 15 pathways",
+            "text": "⠿ 2. Idarubicin + 5 similar drugs, A549, top 15 pathways 90 NES -2.04 +2.04 REAC"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "The volcano panel has the drug card and a two hundred gene preview. Its plot data rides in the result's meta, so it stays out of the model's context.",
+      "actions": [
+        {
+          "selector": "#widget >>> .panel:has([aria-label^=\"Move panel 3\"])",
+          "at": [
+            0.5,
+            0.15
+          ],
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 227,
+              "y": 46,
+              "width": 826,
+              "height": 627
+            },
+            "role": "button",
+            "name": "Move panel 3. Mitoxantrone A549 perturbation (volcano)",
+            "text": "⠿ 3. Mitoxantrone A549 perturbation (volcano) 62,710 Mitoxantrone (dihydrochlori"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Panels can be rearranged by their grips. Drag the blocked panel below the volcano, and the heatmap gets the full row.",
+      "actions": [
+        {
+          "selector": "#widget >>> [aria-label^=\"Move panel 1\"]",
+          "to": "#widget >>> .panel:has([aria-label^=\"Move panel 3\"])",
+          "toAt": [
+            0.5,
+            0.85
+          ],
+          "action": "drag",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 238,
+              "y": 240,
+              "width": 18,
+              "height": 14
+            },
+            "text": "⠿"
+          },
+          "toFingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 227,
+              "y": 46,
+              "width": 826,
+              "height": 627
+            },
+            "role": "button",
+            "name": "Move panel 3. Mitoxantrone A549 perturbation (volcano)",
+            "text": "⠿ 3. Mitoxantrone A549 perturbation (volcano) 62,710 Mitoxantrone (dihydrochlori"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Every view can also go fullscreen, when the host allows it. And back inline.",
+      "actions": [
+        {
+          "selector": "#widget >>> #fs",
+          "action": "click",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 838,
+              "y": 188,
+              "width": 82,
+              "height": 26
+            },
+            "role": "button",
+            "name": "Fullscreen",
+            "text": "Fullscreen"
+          }
+        },
+        {
+          "action": "wait",
+          "until": "narration"
+        },
+        {
+          "selector": "#widget >>> #fs",
+          "action": "click",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 1030,
+              "y": 8,
+              "width": 105,
+              "height": 26
+            },
+            "role": "button",
+            "name": "Exit fullscreen",
+            "text": "Exit fullscreen"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "A layout set in the chat isn't kept. To keep it, Open in protoXell goes to the saved dashboard.",
+      "actions": [
+        {
+          "selector": "#widget >>> #open",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 929,
+              "y": 188,
+              "width": 124,
+              "height": 26
+            },
+            "role": "button",
+            "name": "Open in protoXell",
+            "text": "Open in protoXell"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "One server for every MCP host, with protoXell's data, access rules, and visuals intact.",
+      "actions": []
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@diff2demo/core",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "ffmpeg-static": "^5.2.0",
+    "kokoro-js": "^1.2.1",
+    "playwright": "^1.56.0"
+  }
+}

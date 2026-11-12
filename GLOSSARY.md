@@ -1,0 +1,89 @@
+# diff2demo
+
+Turns a product change into a narrated screen-recorded walkthrough, for the developer who made the change.
+
+## Inputs
+
+**Change**:
+A set of code differences that introduced a feature: a local git range or a hosted pull/merge request.
+_Avoid_: Diff (when meaning the input as a whole), patch, commit
+
+**Brief**:
+A written description of what to show, used instead of a Change when there is no code difference to start from.
+_Avoid_: Prompt, hint, script
+
+**Hint**:
+Optional extra direction from the author that steers planning alongside a Change or Brief.
+_Avoid_: Brief, instructions
+
+**Target App**:
+The running product being demonstrated, reached at a base URL.
+_Avoid_: App under test, site, host
+
+**Stage**:
+A purpose-built page that hosts a surface which cannot be visited directly (an embedded widget, a component in isolation) so it can be demonstrated like a page.
+_Avoid_: Harness, host page, fixture page, mock
+
+**Auth Profile**:
+A saved signed-in identity for a Target App, reused across recordings.
+_Avoid_: Session, login, cookies
+
+## Demo structure
+
+**Plan**:
+The editable script of a Demo: its title, where it starts, its Setup, and its ordered Steps.
+_Avoid_: Script, storyboard, scenario
+
+**Step**:
+One Narration line together with the ordered Actions shown while it is spoken.
+_Avoid_: Scene, shot, beat
+
+**Action**:
+A single interaction performed on the Target App, such as navigating, clicking, typing, or pointing at an element.
+_Avoid_: Command, event, operation
+
+**Fingerprint**:
+The identifying traits of an Action's target element observed during Rehearsal, used to find it again when its selector no longer matches.
+_Avoid_: Locator, signature, selector
+
+**Setup**:
+Actions run before filming begins to bring the Target App into the starting state; never narrated or shown.
+_Avoid_: Pre-steps, fixtures, before-hook
+
+**Narration**:
+The spoken text of a Step.
+_Avoid_: Say, voiceover text, caption
+
+## Production
+
+**Rehearsal**:
+An unfilmed, unnarrated run of a Plan against the Target App that proves every Action can be performed before a Recording is made.
+_Avoid_: Dry run, validation, test run
+
+**Repair**:
+A revision of a Plan's failed Actions by the planner, using what the Rehearsal observed on the page.
+_Avoid_: Self-healing, auto-fix, retry
+
+**Recording**:
+The silent captured video of a Plan being performed, with its per-Step timing.
+_Avoid_: Capture, screencast
+
+## Outputs
+
+**Demo**:
+The finished deliverable: a Recording combined with spoken Narration, captions, and one chapter per Step.
+_Avoid_: Video, walkthrough, intro
+
+**Preview**:
+A short silent excerpt of a Demo that plays inline where full video cannot, such as a pull request comment.
+_Avoid_: GIF, thumbnail, teaser
+
+**Guide**:
+A written, screenshot-per-Step rendition of a Demo for documentation.
+_Avoid_: Docs, tutorial, walkthrough
+
+## Tooling
+
+**Studio**:
+The local interface for creating, editing, previewing, and rendering Demos.
+_Avoid_: Dashboard, editor, app

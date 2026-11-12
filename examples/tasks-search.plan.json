@@ -1,0 +1,152 @@
+{
+  "version": 2,
+  "title": "Search and status filters",
+  "startPath": "/",
+  "steps": [
+    {
+      "narration": "Your task list just got easier to navigate. Meet the new search bar and status filters.",
+      "actions": [
+        {
+          "selector": ".toolbar",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "div",
+            "box": {
+              "x": 360,
+              "y": 193,
+              "width": 560,
+              "height": 40
+            },
+            "role": "searchbox",
+            "name": "Search tasks",
+            "text": "All Active Done"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Start typing, and the list narrows instantly, with matching text highlighted.",
+      "actions": [
+        {
+          "selector": "#search",
+          "value": "bug",
+          "action": "fill",
+          "fingerprint": {
+            "tag": "input",
+            "box": {
+              "x": 360,
+              "y": 193,
+              "width": 379,
+              "height": 40
+            },
+            "role": "searchbox",
+            "name": "Search tasks"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "A live counter shows how many tasks match out of your total.",
+      "actions": [
+        {
+          "selector": "#count",
+          "action": "highlight",
+          "fingerprint": {
+            "tag": "p",
+            "box": {
+              "x": 360,
+              "y": 336,
+              "width": 560,
+              "height": 16
+            },
+            "text": "1 of 4 tasks"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Clear the search to see everything again.",
+      "actions": [
+        {
+          "selector": "#search",
+          "value": "",
+          "action": "fill",
+          "fingerprint": {
+            "tag": "input",
+            "box": {
+              "x": 360,
+              "y": 193,
+              "width": 379,
+              "height": 40
+            },
+            "role": "searchbox",
+            "name": "Search tasks"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Use the Done tab to review what you've already finished.",
+      "actions": [
+        {
+          "selector": "button[data-filter=done]",
+          "action": "click",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 857,
+              "y": 196,
+              "width": 60,
+              "height": 34
+            },
+            "role": "button",
+            "name": "Done",
+            "text": "Done"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Or switch to Active to focus only on what's left.",
+      "actions": [
+        {
+          "selector": "button[data-filter=active]",
+          "action": "click",
+          "fingerprint": {
+            "tag": "button",
+            "box": {
+              "x": 792,
+              "y": 196,
+              "width": 65,
+              "height": 34
+            },
+            "role": "button",
+            "name": "Active",
+            "text": "Active"
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Search and filters work together, so finding any task takes seconds.",
+      "actions": [
+        {
+          "selector": "#search",
+          "value": "book",
+          "action": "fill",
+          "fingerprint": {
+            "tag": "input",
+            "box": {
+              "x": 360,
+              "y": 193,
+              "width": 379,
+              "height": 40
+            },
+            "role": "searchbox",
+            "name": "Search tasks"
+          }
+        }
+      ]
+    }
+  ]
+}
