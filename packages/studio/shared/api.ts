@@ -18,7 +18,7 @@ export interface ProjectConfigDTO {
   browser?: { source: 'launch' | 'attach' | 'remote'; endpoint?: string; headed?: boolean };
   authProfile?: string;
   voice?: { provider: 'kokoro' | 'say' | 'openai' | 'elevenlabs'; voice?: string; model?: string; speed?: number };
-  planner?: { provider: 'anthropic' | 'openai' | 'claude-code'; model?: string; baseUrl?: string };
+  planner?: { provider: 'anthropic' | 'openai' | 'openrouter' | 'claude-code'; model?: string; baseUrl?: string };
   repairAttempts?: number;
   outWidth?: number;
 }

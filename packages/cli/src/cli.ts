@@ -32,7 +32,7 @@ Options (override ${CONFIG_FILE})
   --headed              launch: show the browser
   --profile NAME        Auth Profile to record as (launch/remote)
   --voice P[:VOICE]     kokoro | say | openai | elevenlabs, e.g. say:Samantha
-  --planner P[:MODEL]   anthropic | openai | claude-code, e.g. anthropic:claude-sonnet-5-5
+  --planner P[:MODEL]   anthropic | openai | openrouter | claude-code, e.g. openrouter:meta/muse-spark-1.3-contributor
   --planner-url URL     OpenAI-compatible endpoint (e.g. http://localhost:11434/v1 for Ollama)
 `;
 
@@ -96,7 +96,7 @@ function settings(): ProjectConfig {
     c.voice = { ...(c.voice?.provider === provider ? c.voice : {}), provider: provider as VoiceProviderId, ...(voice && { voice }) };
   }
   if (o.planner || o['planner-url']) {
-    const [provider, model] = (o.planner ?? 'openai').split(/:(.*)/s);
+    const [provider, model] = (o.planner ?? (o['planner-url'] ? 'openai' : 'openrouter')).split(/:(.*)/s);
     c.planner = { provider: provider as PlannerProviderId, ...(model && { model }), ...(o['planner-url'] && { baseUrl: o['planner-url'] }) };
   }
   return c;

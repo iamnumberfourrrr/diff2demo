@@ -35,7 +35,7 @@ The Demo is planned from the code that changed, then proven against the running 
 
 - Vocabulary is fixed by `GLOSSARY.md` and binding in UI copy: Change, Brief, Hint, Target App, Stage, Auth Profile, Plan, Step, Action, Setup, Narration, Fingerprint, Take, Replay, Cut, Repair, Recording, Demo, Preview, Guide, Studio, Project.
 - Plan v2 is the shared contract (`packages/core/src/plan/types.ts`). Actions: goto, click, hover, highlight, fill, select, press, scroll, drag, wait, waitUntil.
-- Browser sources: launch, attach (the author's Chrome), remote. Voice providers: kokoro (default, local), say, openai, elevenlabs. Planner providers: anthropic, openai-compatible, claude-code.
+- Browser sources: launch, attach (the author's Chrome), remote. Voice providers: kokoro (default, local), say, openai, elevenlabs. Planner providers: openrouter (default, Muse Spark), anthropic, openai-compatible, claude-code.
 - A failing Step is never filmed; each Step has its own Take (ADR 0008).
 - Undecided: the Brief and PR-URL inputs and Stage proposals arrive in M3. The Studio must leave room for them without building them in M2.
 

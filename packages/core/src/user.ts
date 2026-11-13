@@ -14,6 +14,7 @@ export function userDir(): string {
 export interface Keys {
   anthropic?: string;
   openai?: string;
+  openrouter?: string;
   elevenlabs?: string;
 }
 
@@ -24,6 +25,7 @@ export function loadKeys(): Keys {
   return {
     anthropic: process.env.ANTHROPIC_API_KEY || saved.anthropic,
     openai: process.env.OPENAI_API_KEY || saved.openai,
+    openrouter: process.env.OPENROUTER_API_KEY || saved.openrouter,
     elevenlabs: process.env.ELEVENLABS_API_KEY || saved.elevenlabs,
   };
 }

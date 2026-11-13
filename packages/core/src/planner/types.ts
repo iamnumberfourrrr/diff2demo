@@ -1,9 +1,9 @@
-export type PlannerProviderId = 'anthropic' | 'openai' | 'claude-code';
+export type PlannerProviderId = 'anthropic' | 'openai' | 'openrouter' | 'claude-code';
 
 export interface PlannerConfig {
   provider: PlannerProviderId;
   model?: string;
-  /** openai: any OpenAI-compatible endpoint, e.g. http://localhost:11434/v1 for Ollama. anthropic: API base override. */
+  /** openai: any OpenAI-compatible endpoint, e.g. http://localhost:11434/v1 for Ollama. anthropic: API base override. openrouter: OpenRouter endpoint override. */
   baseUrl?: string;
 }
 

@@ -10,7 +10,7 @@ type Planner = NonNullable<ProjectConfigDTO['planner']>;
 
 const BROWSER_SOURCES: Browser['source'][] = ['launch', 'attach', 'remote'];
 const VOICE_PROVIDERS: Voice['provider'][] = ['kokoro', 'say', 'openai', 'elevenlabs'];
-const PLANNER_PROVIDERS: Planner['provider'][] = ['claude-code', 'anthropic', 'openai'];
+const PLANNER_PROVIDERS: Planner['provider'][] = ['openrouter', 'claude-code', 'anthropic', 'openai'];
 
 function pick<T extends string>(options: readonly T[], value: string, fallback: T): T {
   return options.find((o) => o === value) ?? fallback;
@@ -83,7 +83,7 @@ export function ConfigEditor({
 
   const browser: Browser = draft.browser ?? { source: 'launch' };
   const voice: Voice = draft.voice ?? { provider: 'kokoro' };
-  const planner: Planner = draft.planner ?? { provider: 'claude-code' };
+  const planner: Planner = draft.planner ?? { provider: 'openrouter' };
   const viewport = draft.viewport ?? { width: 1280, height: 800 };
 
   async function save(e: FormEvent) {
@@ -275,7 +275,7 @@ export function ConfigEditor({
             className="select"
             value={planner.provider}
             onChange={(e) =>
-              edit({ ...draft, planner: { ...planner, provider: pick(PLANNER_PROVIDERS, e.target.value, 'claude-code') } })
+              edit({ ...draft, planner: { ...planner, provider: pick(PLANNER_PROVIDERS, e.target.value, 'openrouter') } })
             }
           >
             {PLANNER_PROVIDERS.map((p) => (

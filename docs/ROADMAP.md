@@ -64,7 +64,7 @@ TypeScript workspace with packages `core` and `cli` (`studio` arrives in M2). Th
 
 - Recording frames are encoded after capture, so an end-to-end render takes several times the Demo's length (a 34 s Demo took about 70–85 s on an M-series Mac).
 - In attach mode, output is bounded by the size of the author's tab.
-- Only the Claude Code planner has run against a live model. The Anthropic and OpenAI-compatible providers are verified against their wire formats only.
+- Only the Claude Code planner has run against a live model. The Anthropic, OpenAI-compatible and OpenRouter providers are verified against their wire formats only; the OpenRouter default (Muse Spark) has not run live yet.
 
 ### M2: Studio ✓ done (v0.3.0)
 

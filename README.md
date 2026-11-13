@@ -106,7 +106,7 @@ UI development: run `diff2demo studio --no-open` and `npm run dev -w packages/st
   "browser": { "source": "launch" },
   "authProfile": "demo-user",
   "voice": { "provider": "kokoro", "voice": "af_heart", "speed": 1 },
-  "planner": { "provider": "anthropic", "model": "claude-sonnet-5-5" },
+  "planner": { "provider": "openrouter", "model": "meta/muse-spark-1.3-contributor" },
   "repairAttempts": 2,
   "outWidth": 1920
 }
@@ -129,9 +129,9 @@ Only `url` is required. Every key has a CLI flag (`--help`).
     The omp browser-relay (`:9224`) can't be used: Playwright can neither open nor see tabs through it, and diff2demo stops with this advice.
   - `remote`: a browser service, with `endpoint` set to a Playwright `ws://` endpoint or a CDP `http://` endpoint.
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
-- **`planner.provider`**: `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, or `claude` on PATH is used.
+- **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
 
-Keys never go in the repo. Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY`, or put them in `~/.config/diff2demo/keys.json`. Auth Profiles and voice models live in the same directory (`$DIFF2DEMO_HOME` overrides it).
+Keys never go in the repo. Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `ELEVENLABS_API_KEY`, or put them in `~/.config/diff2demo/keys.json`. Auth Profiles and voice models live in the same directory (`$DIFF2DEMO_HOME` overrides it).
 
 ## Plan v2
 

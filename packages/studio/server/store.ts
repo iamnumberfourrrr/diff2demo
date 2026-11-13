@@ -457,7 +457,7 @@ const isDims = (x: unknown): x is { width: number; height: number } =>
 const isBrowser = (x: unknown): x is NonNullable<ProjectConfigDTO['browser']> =>
   typeof x === 'object' && x !== null && 'source' in x && (x.source === 'launch' || x.source === 'attach' || x.source === 'remote');
 const VOICE_PROVIDERS: readonly string[] = ['kokoro', 'say', 'openai', 'elevenlabs'];
-const PLANNER_PROVIDERS: readonly string[] = ['anthropic', 'openai', 'claude-code'];
+const PLANNER_PROVIDERS: readonly string[] = ['anthropic', 'openai', 'openrouter', 'claude-code'];
 const isVoice = (x: unknown): x is NonNullable<ProjectConfigDTO['voice']> =>
   typeof x === 'object' && x !== null && 'provider' in x && typeof x.provider === 'string' && VOICE_PROVIDERS.includes(x.provider);
 const isPlanner = (x: unknown): x is NonNullable<ProjectConfigDTO['planner']> =>

@@ -5,6 +5,8 @@ import type { Planner, PlannerConfig } from './types.ts';
 
 const DEFAULT_MODEL = 'gpt-6-astra';
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+const OPENROUTER_MODEL = 'meta/muse-spark-1.3-contributor';
+const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 
 interface WireToolCall {
   id: string;
@@ -68,12 +70,17 @@ function parseTurn(raw: unknown): ModelTurn {
 }
 
 export function createOpenAIPlanner(cfg: PlannerConfig, apiKey: string | undefined): Planner {
+  const viaOpenRouter = cfg.provider === 'openrouter';
   if (cfg.baseUrl && !cfg.model) {
-    throw new Error('openai planner: "model" is required when baseUrl is set (e.g. "llama3.1" for Ollama)');
+    throw new Error(`${viaOpenRouter ? 'openrouter' : 'openai'} planner: "model" is required when baseUrl is set (e.g. "llama3.1" for Ollama)`);
   }
-  if (!cfg.baseUrl && !apiKey) throw new Error('openai planner needs OPENAI_API_KEY (or "openai" in keys.json)');
-  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
-  const model = cfg.model ?? DEFAULT_MODEL;
+  if (!cfg.baseUrl && !apiKey) {
+    throw new Error(viaOpenRouter
+      ? 'openrouter planner needs OPENROUTER_API_KEY (or "openrouter" in keys.json)'
+      : 'openai planner needs OPENAI_API_KEY (or "openai" in keys.json)');
+  }
+  const base = (cfg.baseUrl ?? (viaOpenRouter ? OPENROUTER_BASE_URL : DEFAULT_BASE_URL)).replace(/\/+$/, '');
+  const model = cfg.model ?? (viaOpenRouter ? OPENROUTER_MODEL : DEFAULT_MODEL);
   const headers: Record<string, string> = {};
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
 
@@ -91,7 +98,7 @@ export function createOpenAIPlanner(cfg: PlannerConfig, apiKey: string | undefin
     },
   };
   return {
-    id: 'openai',
+    id: viaOpenRouter ? 'openrouter' : 'openai',
     run: (req) => runToolLoop(chat, req),
   };
 }
