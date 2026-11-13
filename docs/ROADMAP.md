@@ -66,7 +66,7 @@ TypeScript workspace with packages `core` and `cli` (`studio` arrives in M2). Th
 - In attach mode, output is bounded by the size of the author's tab.
 - Only the Claude Code planner has run against a live model. The Anthropic and OpenAI-compatible providers are verified against their wire formats only.
 
-### M2: Studio
+### M2: Studio ✓ done (v0.3.0)
 
 `diff2demo studio` serves a local web UI ([ADR 0003](./adr/0003-local-studio-no-hosted-service.md)) over the same `core`.
 
@@ -82,6 +82,24 @@ TypeScript workspace with packages `core` and `cli` (`studio` arrives in M2). Th
 | **Auth Profiles** | Log in to the Target App from the Studio; choose the profile per Demo. |
 
 **Dogfood Demo:** the Studio is itself a Target App. diff2demo films the M2 Change of the Studio, running against its own localhost instance.
+
+**Shipped** (commit `M2: Studio`), verified against the live server and the real planner on `sample-app`:
+
+- Plan from a Change, then a Rehearsal with a live Repair proposal, accepted or rejected.
+- Render, then re-record one Step: after a Narration edit only that Step's segment changed (+5.12 s); every other Step kept its length.
+- The picker resolved the clicked button to a unique selector plus Fingerprint.
+- Per-Demo Auth Profile, voice preview, and a job queue with cancel.
+- Look: the Storyboard direction ([packages/studio/DESIGN.md](../packages/studio/DESIGN.md)). The design finish review returned *ship*.
+- Dogfood: `../output/m2-dogfood/studio.*`, a 78.6 s Demo with 9 Steps. The live planner wrote it from the M2 commit, using the repo's own `diff2demo.config.json` (`uiPaths` limited to the Studio UI). All 9 Steps passed Rehearsal on the first run. It was filmed against a second Studio instance and tours a rendered Demo, the Repaired Step 5, Outputs, and a failed Demo's red-pencil ring.
+
+Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-directory.md)). Narration-only edits keep a Demo rendered, so a reworded Step can be re-recorded alone; edits to Actions or Setup require a new Rehearsal.
+
+**Known limits:**
+
+- Jobs and pending Repair decisions live in memory. A Demo left mid-job when the Studio stops is settled on the next start: back to draft, or to an error that asks you to plan again.
+- One job runs at a time; a job waiting for your Repair decision lets the next one run.
+- The Studio targets desktop browsers; below about 760 px wide the top bar clips.
+
 
 ### M3: Inputs and Stages
 
