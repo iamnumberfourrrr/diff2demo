@@ -107,12 +107,14 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`uiPaths`**: git pathspec globs whose changes count as UI, e.g. `app/views/**` (Rails) or `**/templates/**` (Django). Leave it empty to use the whole Change.
 - **`browser.source`**:
   - `launch` (default): a clean headless Chromium.
-  - `attach`: a background tab in your running Chrome. It uses that browser's signed-in session; only diff2demo's own tab is touched, and ending the session disconnects without closing your browser. Set `endpoint` to its DevTools URL, `http://127.0.0.1:9222`, and start that Chrome with remote debugging on its own profile (since Chrome 136 the default profile can't be debugged). Sign in to your app there once; the profile remembers it:
+  - `attach`: a background tab in a running Chrome, using that browser's signed-in session. Only diff2demo's own tab is touched, and ending the session disconnects without closing the browser.
+    - **Your own Chrome** (`endpoint` empty or `"auto"`, the default): in Chrome 144 or later, open `chrome://inspect/#remote-debugging` and turn remote debugging on. diff2demo finds the address Chrome writes, `DevToolsActivePort` in your Chrome profile folder, and Chrome asks you to **Allow** each connection; a Rehearsal and a Recording are two connections.
+    - **A separate debugging Chrome** (`endpoint: "http://127.0.0.1:9222"`), when you'd rather not be prompted. Since Chrome 136 this needs its own profile; sign in to your app there once:
 
-    ```bash
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-      --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"   # Linux: google-chrome …
-    ```
+      ```bash
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+        --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"   # Linux: google-chrome …
+      ```
 
     The omp browser-relay (`:9224`) can't be used: Playwright can neither open nor see tabs through it, and diff2demo stops with this advice.
   - `remote`: a browser service, with `endpoint` set to a Playwright `ws://` endpoint or a CDP `http://` endpoint.

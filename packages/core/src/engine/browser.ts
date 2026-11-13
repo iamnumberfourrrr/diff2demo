@@ -1,5 +1,7 @@
 // How a browser is obtained. Everything after this (Actions, overlay, capture) is the same engine.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import type { Browser, CDPSession, Page } from 'playwright';
@@ -10,7 +12,10 @@ export type BrowserSourceId = 'launch' | 'attach' | 'remote';
 export interface BrowserConfig {
   /** launch: a clean browser; attach: a tab in your running Chrome (CDP endpoint); remote: a browser service. */
   source: BrowserSourceId;
-  /** attach: CDP http/ws endpoint, e.g. http://127.0.0.1:9222. remote: Playwright ws endpoint, or a CDP http endpoint. */
+  /**
+   * attach: "auto" (default) = your everyday Chrome, once remote debugging is on at chrome://inspect/#remote-debugging;
+   * or a CDP http/ws endpoint, e.g. http://127.0.0.1:9222. remote: Playwright ws endpoint, or a CDP http endpoint.
+   */
   endpoint?: string;
   /** launch: show the browser window. */
   headed?: boolean;
@@ -35,7 +40,7 @@ export interface SessionOptions {
 }
 
 export async function openSession(cfg: BrowserConfig, opts: SessionOptions): Promise<Session> {
-  if (cfg.source === 'attach') return attach(required(cfg), opts.viewport);
+  if (cfg.source === 'attach') return attach(cfg.endpoint || 'auto', opts.viewport);
   let storageState: string | undefined;
   if (opts.authProfile) {
     storageState = authProfilePath(opts.authProfile);
@@ -63,18 +68,47 @@ function required(cfg: BrowserConfig): string {
 }
 
 const CHROME = process.platform === 'darwin' ? '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"' : 'google-chrome';
-/** Chrome ≥ 136 ignores remote debugging on the default profile, so attach needs its own --user-data-dir. */
-const ATTACH_HELP = `Start Chrome with remote debugging on its own profile (sign in there once; it is remembered), then use http://127.0.0.1:9222:\n  ${CHROME} --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"`;
+const OWN_CHROME_HELP = 'In your Chrome (144 or later) open chrome://inspect/#remote-debugging and turn remote debugging on, then click Allow when Chrome asks.';
+/** Chrome ≥ 136 ignores --remote-debugging-port on the default profile, so a port-based attach needs its own --user-data-dir. */
+const ATTACH_HELP = `Use endpoint "auto" for your everyday Chrome (${OWN_CHROME_HELP}), or start a separate debugging Chrome and use http://127.0.0.1:9222:\n  ${CHROME} --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"`;
+
+/** Profile folders of the everyday Chrome, where Chrome ≥ 144 writes DevToolsActivePort once remote debugging is on. */
+function chromeProfileDirs(): string[] {
+  const home = os.homedir();
+  return process.platform === 'darwin'
+    ? ['Google/Chrome', 'Google/Chrome Beta', 'Google/Chrome Canary', 'Chromium'].map((d) => path.join(home, 'Library/Application Support', d))
+    : ['google-chrome', 'google-chrome-beta', 'chromium'].map((d) => path.join(home, '.config', d));
+}
+
+/** The browser WebSocket of the everyday Chrome: DevToolsActivePort holds its port and path (the id changes per launch). */
+function ownChromeEndpoint(): string {
+  for (const dir of chromeProfileDirs()) {
+    const file = path.join(dir, 'DevToolsActivePort');
+    if (!existsSync(file)) continue;
+    const [port, wsPath] = readFileSync(file, 'utf8').split('\n').map((l) => l.trim());
+    if (port && wsPath) return `ws://127.0.0.1:${port}${wsPath}`;
+  }
+  throw new Error(`Your Chrome isn't open for debugging. ${OWN_CHROME_HELP}`);
+}
 
 /** A new tab in the author's running browser, in its default (signed-in) context. */
 async function attach(endpoint: string, wanted: Viewport): Promise<Session> {
+  const own = endpoint === 'auto';
+  if (own) endpoint = ownChromeEndpoint();
   if (/^https?:/.test(endpoint)) {
     const info: unknown = await fetch(new URL('/json/version', endpoint), { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
     if (!info || typeof info !== 'object') throw new Error(`No Chrome DevTools endpoint answers at ${endpoint}. ${ATTACH_HELP}`);
     // The omp browser-relay speaks only a raw-CDP subset: Playwright can neither open nor see its tabs.
     if ('ompRelayVersion' in info) throw new Error(`${endpoint} is an omp browser-relay, which can't host diff2demo's tab. ${ATTACH_HELP}`);
   }
-  const browser = await chromium.connectOverCDP(endpoint);
+  let browser: Browser;
+  try {
+    // Your own Chrome asks you to Allow the connection: leave time to click.
+    browser = await chromium.connectOverCDP(endpoint, { timeout: own ? 90_000 : 30_000 });
+  } catch (e) {
+    const why = (e as Error).message.split('\n')[0];
+    throw new Error(own ? `Couldn't connect to your Chrome (${why}). ${OWN_CHROME_HELP}` : `Couldn't connect to ${endpoint} (${why}). ${ATTACH_HELP}`);
+  }
   const context = browser.contexts()[0];
   if (!context) { await browser.close(); throw new Error(`No browser context at ${endpoint}. ${ATTACH_HELP}`); }
   let page: Page;

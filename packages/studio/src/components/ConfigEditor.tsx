@@ -176,12 +176,12 @@ export function ConfigEditor({
             <input
               className="input mono"
               value={browser.endpoint ?? ''}
-              placeholder="http://127.0.0.1:9222"
+              placeholder={browser.source === 'attach' ? 'auto' : 'ws://… or http://…'}
               onChange={(e) => edit({ ...draft, browser: { ...browser, endpoint: text(e.target.value) } })}
             />
             <small className="muted">
               {browser.source === 'attach'
-                ? 'Chrome started with --remote-debugging-port=9222 and its own --user-data-dir (needed since Chrome 136). Sign in there once. The omp browser-relay can’t be used.'
+                ? 'Leave empty or “auto” for your own Chrome: open chrome://inspect/#remote-debugging there, turn remote debugging on, and click Allow when Chrome asks. Or give a debugging Chrome’s address, e.g. http://127.0.0.1:9222. The omp browser-relay can’t be used.'
                 : 'A Playwright browser server (ws://…) or a Chrome DevTools endpoint (http://…).'}
             </small>
           </label>
