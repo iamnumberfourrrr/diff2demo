@@ -193,6 +193,8 @@ export interface RecordOptions {
   attempts: number;
   /** Throws to stop between Steps (cancel). */
   check?: () => void;
+  /** Aborted by Cancel: wakes sleeps and waits mid-Step, so a cancel lands at once. */
+  signal?: AbortSignal;
   onProgress?: (p: RecordProgress) => void;
   /** After every new Take is stored (the Plan may carry new Fingerprints or fixes: save it). */
   onTake?: (i: number, take: Take) => void;
@@ -210,7 +212,7 @@ const MAX_RETAKES = 3;
 /** A target was found again by Fingerprint while filming: the frames are discarded and the Step filmed again. */
 class Retake extends Error {}
 
-/** `check` stopped the run (cancel): passes through untouched. */
+/** `check` or the Cancel `signal` stopped the run: passes through untouched. */
 class Halt extends Error {}
 
 function setFingerprint(a: Action, field: TargetField, fp: Fingerprint): void {
@@ -245,8 +247,11 @@ export async function recordTakes(plan: Plan, o: RecordOptions): Promise<RecordR
     o.log(`• Repairing ${where(f.step)} …`);
     let after: Step | Action[];
     try {
-      after = await o.repairer.repair(plan, f);
+      after = o.signal
+        ? await Promise.race([o.repairer.repair(plan, f), abortOf(o.signal)])
+        : await o.repairer.repair(plan, f);
     } catch (e) {
+      if (o.signal?.aborted) throw new Halt('stopped', { cause: e });
       report.repairError = (e as Error).message;
       o.log(`  ✗ Repair failed: ${report.repairError.split('\n')[0]}`);
       return report;
@@ -282,14 +287,17 @@ async function filmRun(plan: Plan, todo: Set<number>, o: RecordOptions, report: 
   const emit = () => o.onProgress?.({ setup, steps: [...states] });
   // Narration first: a voice failure stops the run, it is never a Step failure.
   const clips = new Map<number, Clip>();
-  for (const i of [...todo].sort((a, b) => a - b)) clips.set(i, await o.narrate(i, plan.steps[i]));
+  for (const i of [...todo].sort((a, b) => a - b)) {
+    const job = o.narrate(i, plan.steps[i]);
+    clips.set(i, o.signal ? await Promise.race([job, abortOf(o.signal)]) : await job);
+  }
   emit();
 
   const session = await openSession(o.browser, o.session);
   const { page, viewport, dpr } = session;
   await page.addInitScript(OVERLAY);
   const actor = new Actor({
-    page, viewport, baseUrl: o.baseUrl, paced: false,
+    page, viewport, baseUrl: o.baseUrl, paced: false, signal: o.signal,
     onTarget: async (a, field, loc, box) => setFingerprint(a, field, await captureFingerprint(loc, box)),
   });
   let at = { step: -1, action: 0 };
@@ -297,9 +305,11 @@ async function filmRun(plan: Plan, todo: Set<number>, o: RecordOptions, report: 
   /** Performs one Action; unfilmed, a target missing from its selector is looked for by Fingerprint at once. */
   const attempt = async (i: number, j: number, a: Action) => {
     at = { step: i, action: j };
+    if (o.signal?.aborted) throw new Halt('stopped', { cause: new Error('Cancelled') });
     try {
       await actor.perform(a);
     } catch (e) {
+      if (o.signal?.aborted || (e instanceof Error && e.message === 'Cancelled')) throw new Halt('stopped', { cause: e });
       if (!(e instanceof ActionError) || e.kind !== 'not-found' || (e.field !== 'selector' && e.field !== 'to')) throw e;
       const fp = e.field === 'to' ? (a.action === 'drag' ? a.toFingerprint : undefined) : ('fingerprint' in a ? a.fingerprint : undefined);
       const old = e.selector!;
@@ -497,6 +507,13 @@ export function joinTakes(plan: Plan, dir: string, clips: Clip[], out: string): 
   return { videoPath: out, timeline };
 }
 
+/** Rejects when `signal` aborts (Cancel); never resolves otherwise. */
+function abortOf(signal: AbortSignal): Promise<never> {
+  if (signal.aborted) return Promise.reject(new Error('Cancelled'));
+  const { promise, reject } = Promise.withResolvers<never>();
+  signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
+  return promise;
+}
 /** Guide screenshot per Step, from its Take ('' when none). */
 export function takeShots(plan: Plan, dir: string): string[] {
   return takeStatuses(plan, loadTakes(dir)).map((s) => (s.take?.shot ? path.join(dir, s.take.shot) : ''));

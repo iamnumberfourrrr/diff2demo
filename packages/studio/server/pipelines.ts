@@ -146,11 +146,11 @@ export function recordJob(env: Env, pid: ProjectId, repo: string, dir: string, d
       }
       const voice = createVoice(s.voice, loadKeys());
       let filmed = 0;
+      ctx.log(`• Recording ${c.url} (${s.browser.source}): filming ${steps.length} Step${steps.length === 1 ? '' : 's'} …`);
       ctx.progress(0, steps.length, 'Narrating');
-
       const report = await recordTakes(plan, {
         browser: s.browser, session: s.session, baseUrl: c.url, outWidth: s.outWidth, log: ctx.log,
-        dir: takesDir(dir), steps, attempts: s.attempts, repairer, check: () => ctx.check(),
+        dir: takesDir(dir), steps, attempts: s.attempts, repairer, check: () => ctx.check(), signal: ctx.signal,
         narrate: (i, step) => clipFor(dir, i, step.narration, voice, s.voice),
         onProgress: (p) => {
           const v = view();
@@ -188,6 +188,7 @@ export function recordJob(env: Env, pid: ProjectId, repo: string, dir: string, d
           ctx.signal.addEventListener('abort', () => resolve(false), { once: true });
           const accept = await promise;
           env.decisions.delete(did);
+          ctx.check(); // Cancel during the decision stops the run instead of rejecting the Repair
           ctx.waiting(false, accept ? 'Repair accepted; filming again' : 'Repair rejected');
           setState(dir, 'recording');
           return accept;
