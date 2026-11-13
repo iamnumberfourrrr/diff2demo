@@ -1,0 +1,124 @@
+import type {
+  ApiError,
+  AuthProfileInfo,
+  ClipInfo,
+  DemoDetail,
+  DemoSummary,
+  Job,
+  PickerFrame,
+  Plan,
+  ProjectConfigDTO,
+  ProjectDetail,
+  ProjectSummary,
+} from '../../shared/api.ts';
+
+/** The server answered with a non-2xx status. */
+export class ApiFailure extends Error {
+  readonly status: number;
+  readonly details: string[];
+
+  constructor(status: number, message: string, details: string[] = []) {
+    super(message);
+    this.name = 'ApiFailure';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+/** The server did not answer at all. */
+export class Unreachable extends Error {
+  constructor() {
+    super('The Studio server is not reachable.');
+    this.name = 'Unreachable';
+  }
+}
+
+export interface Failure {
+  message: string;
+  details: string[];
+}
+
+export function failureOf(e: unknown): Failure {
+  if (e instanceof ApiFailure) return { message: e.message, details: e.details };
+  if (e instanceof Error) return { message: e.message, details: [] };
+  return { message: 'Something went wrong.', details: [] };
+}
+
+function isApiError(v: unknown): v is ApiError {
+  return typeof v === 'object' && v !== null && 'error' in v && typeof v.error === 'string';
+}
+
+function parseBody(text: string): unknown {
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Unreachable();
+  }
+  const data = parseBody(await res.text());
+  if (!res.ok) {
+    if (isApiError(data)) {
+      const details = Array.isArray(data.details) ? data.details.filter((d) => typeof d === 'string') : [];
+      throw new ApiFailure(res.status, data.error, details);
+    }
+    throw new ApiFailure(res.status, res.statusText || `Request failed (${res.status}).`);
+  }
+  if (data === undefined) throw new ApiFailure(res.status, 'The Studio server sent an unreadable response.');
+  // Trusted: the response shape is the contract in shared/api.ts, checked by the server.
+  return data as T;
+}
+
+export const api = {
+  projects: () => request<ProjectSummary[]>('GET', '/api/projects'),
+  addProject: (path: string) => request<ProjectSummary>('POST', '/api/projects', { path }),
+  project: (pid: string) => request<ProjectDetail>('GET', `/api/projects/${pid}`),
+  removeProject: (pid: string) => request<unknown>('DELETE', `/api/projects/${pid}`),
+  detectConfig: (pid: string) => request<ProjectConfigDTO>('POST', `/api/projects/${pid}/detect`),
+  saveConfig: (pid: string, config: ProjectConfigDTO) =>
+    request<ProjectSummary>('PUT', `/api/projects/${pid}/config`, config),
+  planDemo: (pid: string, sha: string, hint?: string) =>
+    request<DemoSummary>('POST', `/api/projects/${pid}/demos`, hint ? { sha, hint } : { sha }),
+
+  demo: (did: string) => request<DemoDetail>('GET', `/api/demos/${did}`),
+  savePlan: (did: string, plan: Plan) => request<DemoDetail>('PUT', `/api/demos/${did}/plan`, plan),
+  setAuthProfile: (did: string, name: string | null) =>
+    request<DemoDetail>('PUT', `/api/demos/${did}/auth-profile`, { name }),
+  removeDemo: (did: string) => request<unknown>('DELETE', `/api/demos/${did}`),
+  rehearse: (did: string) => request<Job>('POST', `/api/demos/${did}/rehearse`),
+  decideRepair: (did: string, accept: boolean) =>
+    request<DemoDetail>('POST', `/api/demos/${did}/repair`, { accept }),
+  synthesizeVoice: (did: string, step: number) => request<ClipInfo>('POST', `/api/demos/${did}/voice/${step}`),
+  render: (did: string) => request<Job>('POST', `/api/demos/${did}/render`),
+  rerecordStep: (did: string, step: number) => request<Job>('POST', `/api/demos/${did}/steps/${step}/rerecord`),
+  openPicker: (did: string, step: number, action: number, field?: 'selector' | 'to') =>
+    request<PickerFrame>('POST', `/api/demos/${did}/picker`, field ? { step, action, field } : { step, action }),
+  pickPoint: (sid: string, x: number, y: number) => request<PickerFrame>('POST', `/api/picker/${sid}/pick`, { x, y }),
+  applyPick: (sid: string, selector?: string) =>
+    request<DemoDetail>('POST', `/api/picker/${sid}/apply`, selector === undefined ? {} : { selector }),
+  closePicker: (sid: string) => request<unknown>('DELETE', `/api/picker/${sid}`),
+
+  jobs: () => request<Job[]>('GET', '/api/jobs'),
+  cancelJob: (id: string) => request<Job>('POST', `/api/jobs/${id}/cancel`),
+
+  authProfiles: () => request<AuthProfileInfo[]>('GET', '/api/auth-profiles'),
+  startLogin: (name: string, url: string) => request<{ loginId: string }>('POST', '/api/auth-profiles', { name, url }),
+  finishLogin: (loginId: string) => request<AuthProfileInfo>('POST', `/api/auth-logins/${loginId}/finish`),
+};
+
+/** Human text for any thrown value; the message the UI shows next to an action. */
+export function errorText(e: unknown): string {
+  return failureOf(e).message;
+}

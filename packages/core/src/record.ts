@@ -1,7 +1,7 @@
 // Recording: perform a rehearsed Plan paced to its Narration clips, capturing a silent video.
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Plan } from './plan/types.ts';
+import type { Plan, Step } from './plan/types.ts';
 import type { Clip } from './voice/types.ts';
 import type { BrowserConfig, SessionOptions } from './engine/browser.ts';
 import { openSession } from './engine/browser.ts';
@@ -35,6 +35,25 @@ export interface RecordOptions {
 /** Pause after each Narration before the next Step. */
 const BREATH = 0.35;
 
+/** Films one Step paced to its Narration clip; returns its place on the Screencast clock. */
+export async function filmStep(actor: Actor, sc: Screencast, step: Step, clip: Clip, i: number): Promise<TimelineEntry> {
+  const start = sc.now();
+  await actor.caption(step.narration);
+  actor.narrationEnds = Date.now() + clip.duration * 1000;
+  for (const a of step.actions) {
+    try {
+      await actor.perform(a);
+    } catch (e) {
+      // Never film a failed Step (ADR 0005): the Target App behaved differently than in Rehearsal.
+      throw new Error(`Step ${i + 1} failed during Recording although it passed Rehearsal: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
+  const remaining = clip.duration + BREATH - (sc.now() - start);
+  if (remaining > 0) await sleep(remaining * 1000);
+  await actor.ring(null);
+  return { start, end: sc.now(), duration: clip.duration, narration: step.narration };
+}
+
 export async function record(plan: Plan, clips: Clip[], o: RecordOptions): Promise<Recording> {
   const session = await openSession(o.browser, o.session);
   const { page, viewport, dpr } = session;
@@ -48,23 +67,8 @@ export async function record(plan: Plan, clips: Clip[], o: RecordOptions): Promi
     await sleep(500);
     const timeline: TimelineEntry[] = [];
     for (const [i, step] of plan.steps.entries()) {
-      const clip = clips[i];
-      const start = sc.now();
       o.log(`  [${i + 1}/${plan.steps.length}] ${step.actions.map((a) => a.action).join(', ') || 'narration only'}`);
-      await actor.caption(step.narration);
-      actor.narrationEnds = Date.now() + clip.duration * 1000;
-      for (const a of step.actions) {
-        try {
-          await actor.perform(a);
-        } catch (e) {
-          // Never film a failed Step (ADR 0005): the Target App behaved differently than in Rehearsal.
-          throw new Error(`Step ${i + 1} failed during Recording although it passed Rehearsal: ${(e as Error).message.split('\n')[0]}`);
-        }
-      }
-      const remaining = clip.duration + BREATH - (sc.now() - start);
-      if (remaining > 0) await sleep(remaining * 1000);
-      await actor.ring(null);
-      timeline.push({ start, end: sc.now(), duration: clip.duration, narration: step.narration });
+      timeline.push(await filmStep(actor, sc, step, clips[i], i));
     }
     await actor.caption('');
     await sleep(900);

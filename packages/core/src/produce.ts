@@ -15,7 +15,7 @@ import type { Clip } from './voice/types.ts';
 import { rehearse } from './rehearse.ts';
 import { renderReport } from './report.ts';
 import { record } from './record.ts';
-import { writeDemo, writeGuide, writePreview, writeSrt } from './outputs.ts';
+import { writeOutputs } from './outputs.ts';
 import { startTargetApp } from './server.ts';
 import { loadKeys } from './user.ts';
 
@@ -99,11 +99,7 @@ export async function produce(o: ProduceOptions): Promise<ProduceResult> {
     const rec = await record(plan, clips, { browser, session, baseUrl: c.url, workDir: work, outWidth: c.outWidth ?? DEFAULTS.outWidth, log });
 
     log('• Writing the Demo, captions, Preview and Guide …');
-    const outputs = [o.out, base + '.srt', base + '.preview.gif', base + '.guide.md'];
-    writeDemo(rec, clips, o.out, work);
-    writeSrt(rec.timeline, outputs[1]);
-    writePreview(rec, outputs[2]);
-    writeGuide(plan, screenshots, outputs[3]);
+    const outputs = writeOutputs(plan, rec, clips, screenshots, o.out, work);
     return { passed: true, planFile, reportFile, outputs };
   } finally {
     app.stop();

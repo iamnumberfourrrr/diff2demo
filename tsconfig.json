@@ -3,14 +3,8 @@
     "target": "es2024",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": [
-      "es2024",
-      "dom",
-      "dom.iterable"
-    ],
-    "types": [
-      "node"
-    ],
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -21,6 +15,9 @@
   },
   "include": [
     "packages/*/src/**/*.ts",
-    "packages/*/test/**/*.ts"
-  ]
+    "packages/*/test/**/*.ts",
+    "packages/studio/server/**/*.ts",
+    "packages/studio/shared/**/*.ts"
+  ],
+  "exclude": ["packages/studio/src"]
 }

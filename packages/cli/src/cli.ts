@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // diff2demo: Change → narrated Demo. See docs/ROADMAP.md and GLOSSARY.md.
 import { parseArgs } from 'node:util';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
@@ -9,6 +10,7 @@ import {
   loginProfile, produce, writeConfig,
 } from '@diff2demo/core';
 import type { BrowserSourceId, PlannerProviderId, ProjectConfig, VoiceProviderId } from '@diff2demo/core';
+import { startStudio } from '@diff2demo/studio/server';
 
 const HELP = `diff2demo: turn a Change into a narrated Demo.
 
@@ -18,6 +20,7 @@ Usage
   diff2demo rehearse --plan file.plan.json [--out …]                     Rehearse (+ Repair) only
   diff2demo init     [--yes] [--force]                                   write ${CONFIG_FILE}
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
+  diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
 
 Options (override ${CONFIG_FILE})
   --repo DIR            repository of the Change (default .)
@@ -52,6 +55,8 @@ const { values: o, positionals } = parseArgs({
     'planner-url': { type: 'string' },
     yes: { type: 'boolean', short: 'y', default: false },
     force: { type: 'boolean', default: false },
+    port: { type: 'string', default: '4545' },
+    'no-open': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -65,6 +70,7 @@ try {
   else if (command === 'render' || command === 'plan' || command === 'rehearse') await render(command);
   else if (command === 'init') await init();
   else if (command === 'auth' && args[0] === 'login' && args[1]) await authLogin(args[1]);
+  else if (command === 'studio') await studio(args);
   else { console.error(HELP); process.exitCode = 2; }
 } catch (e) {
   console.error(`✗ ${(e as Error).message}`);
@@ -137,4 +143,22 @@ async function authLogin(name: string) {
   const file = await loginProfile(name, url, done);
   rl.close();
   log(`✓ Auth Profile "${name}" saved to ${file}`);
+}
+
+async function studio(paths: string[]) {
+  const here = existsSync(configPath(repo)) || existsSync(path.join(repo, '.git')) ? [repo] : [];
+  const port = Number(o.port);
+  if (!Number.isInteger(port) || port <= 0) throw new Error(`--port must be a port number, not "${o.port}"`);
+  const s = await startStudio({ port, repos: paths.length ? paths : here, log });
+  log(`✓ Studio at ${s.url}  (Ctrl-C to stop)`);
+  if (!o['no-open']) {
+    const opener = process.platform === 'darwin' ? 'open' : 'xdg-open';
+    spawn(opener, [s.url], { stdio: 'ignore', detached: true }).on('error', () => log(`  (could not run ${opener}; open the URL yourself)`)).unref();
+  }
+  const stop = Promise.withResolvers<void>();
+  process.once('SIGINT', () => stop.resolve());
+  process.once('SIGTERM', () => stop.resolve());
+  await stop.promise;
+  log('Stopping the Studio …');
+  await s.close();
 }

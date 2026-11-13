@@ -20,6 +20,7 @@ Node ≥ 22.18 (runs the TypeScript sources directly). macOS or Linux.
 ```bash
 npm install
 npx playwright install chromium
+npm run build -w packages/studio   # the Studio's web UI
 npm link -w packages/cli        # puts `diff2demo` on your PATH
 ```
 
@@ -59,6 +60,29 @@ Typical loop: `plan`, edit the JSON, `render --plan`.
 | `x.plan.json` | the Plan, updated with Fingerprints and Repairs |
 
 If any Step still fails after Repair, nothing is filmed and the command exits with code 3 ([ADR 0005](docs/adr/0005-rehearsal-gates-recording.md)).
+
+## Studio
+
+```bash
+cd ~/code/my-app && diff2demo studio      # or: diff2demo studio ~/code/app-a ~/code/app-b [--port 4545] [--no-open]
+```
+
+A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to this machine only and has no account or cloud.
+
+- **Projects:** register repositories, edit their config (or *Detect* it), pick a Change, and plan a Demo from it. Optionally give the planner a Hint.
+- **Demo workspace:** the Plan as a storyboard, one frame per Step with its Guide shot and Narration.
+  - Edit Narration, Actions, Steps and Setup; every edit autosaves and is validated.
+  - **Pick element**: the Studio drives the Target App, unfilmed, to just before that Action. Click the element on the live frame to set its selector and Fingerprint.
+  - Preview each Step's voice.
+- **Rehearse:** runs live with per-Step marks. A failing Step stops the run with a proposed **Repair** to accept or reject; nothing is applied without you.
+- **Render** films the Demo after a passing Rehearsal.
+- **Re-record this Step** films only that Step again and splices it in; the other Steps stay frame for frame. It applies when only that Step changed since the Recording. Rewording Narration keeps the Demo rendered, so a reworded Step can be re-recorded alone.
+- **Jobs:** planning, Rehearsal, rendering and re-recording run one at a time in a queue you can watch and cancel.
+- **Auth Profiles:** sign in once in a visible browser and save the session.
+
+Demos live in your user directory (`~/.config/diff2demo/studio/`, or `$DIFF2DEMO_HOME/studio`), never in the repo.
+
+UI development: run `diff2demo studio --no-open` and `npm run dev -w packages/studio`. Vite on `:5199` proxies `/api` and `/media` to `:4545`.
 
 ## Config: `diff2demo.config.json`
 

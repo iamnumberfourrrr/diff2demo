@@ -87,3 +87,7 @@ _Avoid_: Docs, tutorial, walkthrough
 **Studio**:
 The local interface for creating, editing, previewing, and rendering Demos.
 _Avoid_: Dashboard, editor, app
+
+**Project**:
+A repository registered with the Studio, together with its config, its Changes, and the Demos made from them.
+_Avoid_: Repo (in the UI), workspace, app

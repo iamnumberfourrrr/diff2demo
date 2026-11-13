@@ -72,3 +72,14 @@ export function writeGuide(plan: Plan, screenshots: string[], file: string): voi
   });
   writeFileSync(file, lines.join('\n'));
 }
+
+/** Demo, captions, Preview and Guide beside `out` (`.mp4`); returns the written paths. */
+export function writeOutputs(plan: Plan, rec: Recording, clips: Clip[], screenshots: string[], out: string, workDir: string): string[] {
+  const base = out.replace(/\.mp4$/i, '');
+  const outputs = [out, base + '.srt', base + '.preview.gif', base + '.guide.md'];
+  writeDemo(rec, clips, out, workDir);
+  writeSrt(rec.timeline, outputs[1]!);
+  writePreview(rec, outputs[2]!);
+  writeGuide(plan, screenshots, outputs[3]!);
+  return outputs;
+}
