@@ -1,4 +1,5 @@
 // How a browser is obtained. Everything after this (Actions, overlay, capture) is the same engine.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,12 +55,26 @@ export async function openSession(cfg: BrowserConfig, opts: SessionOptions): Pro
     browser = await chromium.launch({ headless: !cfg.headed });
   }
   const dpr = opts.deviceScaleFactor ?? 2;
-  const context = await browser.newContext({ viewport: opts.viewport, deviceScaleFactor: dpr, storageState });
+  // Playwright defaults to light; match the author's OS theme so filmed pages look like their own browser.
+  const context = await browser.newContext({ viewport: opts.viewport, deviceScaleFactor: dpr, storageState, colorScheme: systemColorScheme() });
   const page = await context.newPage();
   return {
     page, viewport: opts.viewport, dpr,
     close: async () => { await context.close().catch(() => {}); await browser.close().catch(() => {}); },
   };
+}
+/** The author's OS theme: macOS (and GNOME where available), else light. */
+function systemColorScheme(): 'dark' | 'light' {
+  try {
+    if (process.platform === 'darwin') {
+      return execFileSync('defaults', ['read', '-g', 'AppleInterfaceStyle'], { encoding: 'utf8' }).trim() === 'Dark' ? 'dark' : 'light';
+    }
+    const g = execFileSync('gsettings', ['get', 'org.gnome.desktop.interface', 'color-scheme'], { encoding: 'utf8' });
+    if (/prefer-dark/.test(g)) return 'dark';
+  } catch {
+    // defaults/gsettings missing or key unset (light): keep the old behavior.
+  }
+  return 'light';
 }
 
 function required(cfg: BrowserConfig): string {
