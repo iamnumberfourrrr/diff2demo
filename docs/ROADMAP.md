@@ -110,6 +110,13 @@ Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-dir
 | **Branches** | Switch branch, fetch and pull from a Project card; refused while a job runs for the Project. |
 | **Workspace** | Collapsible Project cards; a Projects sidebar and several Demos open as tabs. |
 
+**Shipped** (commit `Takes replace Rehearsal…`), verified on `sample-app` and in the Studio:
+
+- CLI: 7 Steps filmed into 7 Takes, including a Step with a 4 s cut `wait` and a cut `waitUntil`; that Take is 4.2 s long, the length of its Narration. A second run with nothing changed filmed nothing and only joined the Takes. `--retake 4` filmed Step 4 alone and kept the other 6 Takes.
+- Studio: *Film every Step* showed live marks per Step, with each Take playable as soon as it landed. Editing Step 4 (new Narration plus a cut *Wait until*) marked it *Changed* and Steps 5–7 as drifted; *Film 1 Step* re-filmed it alone; Render joined the Takes into a Rendered Demo with no browser.
+- Grouped Changes (contiguous range or one diff per commit), the branch control, collapsible cards, the sidebar and two Demo tabs were checked in the browser.
+- Dogfood: `../output/m2.1-dogfood/studio.*`, a 71 s Demo with 9 Steps. The live planner (claude-code) wrote it from this commit, and every Step was filmed on the first try against a second Studio instance with an isolated `DIFF2DEMO_HOME`.
+
 ### M3: Inputs and Stages
 
 | Epic | Acceptance |
