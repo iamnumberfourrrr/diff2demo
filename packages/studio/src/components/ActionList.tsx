@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Crosshair, Plus, Trash2 } from 'lucide-react';
-import type { Action, Fingerprint, WaitCondition } from '../../shared/api.ts';
-import { ACTION_KINDS, ACTION_LABEL, WAIT_CONDITION_LABEL, changeKind, defaultAction, moveIn, removeAt, replaceAt, selectorOf } from '../lib/plan.ts';
+import type { Action, ClickModifier, Fingerprint, WaitCondition } from '../../shared/api.ts';
+import { ACTION_KINDS, ACTION_LABEL, CLICK_MODIFIERS, CLICK_MODIFIER_LABEL, WAIT_CONDITION_LABEL, changeKind, defaultAction, moveIn, removeAt, replaceAt, selectorOf } from '../lib/plan.ts';
 import { NumberField, TextField } from './Fields.tsx';
 import { FailX } from './Marks.tsx';
 
@@ -154,6 +154,16 @@ function ActionFields({
         />
       );
     case 'click':
+      return (
+        <>
+          {selector}
+          <ModifierField
+            modifiers={'modifiers' in a ? (a.modifiers ?? []) : []}
+            locked={locked}
+            onChange={(modifiers) => onChange({ ...a, modifiers: modifiers.length ? modifiers : undefined })}
+          />
+        </>
+      );
     case 'hover':
     case 'highlight':
       return selector;
@@ -311,6 +321,28 @@ function CutField({ cut, locked, onChange }: { cut: boolean | undefined; locked:
       <input type="checkbox" checked={cut === true} disabled={locked} onChange={(e) => onChange(e.target.checked || undefined)} />
       Cut the wait from the video
     </label>
+  );
+}
+
+/** Held while clicking (Cmd/Ctrl-click, Shift-click): none set is a plain click. */
+function ModifierField({ modifiers, locked, onChange }: { modifiers: ClickModifier[]; locked: boolean; onChange: (modifiers: ClickModifier[]) => void }) {
+  return (
+    <div className="field pair" role="group" aria-label="Modifier keys held while clicking">
+      <span>Modifiers</span>
+      <div>
+        {CLICK_MODIFIERS.map((m) => (
+          <label key={m} className="check">
+            <input
+              type="checkbox"
+              checked={modifiers.includes(m)}
+              disabled={locked}
+              onChange={(e) => onChange(e.target.checked ? [...modifiers, m] : modifiers.filter((x) => x !== m))}
+            />
+            <span>{CLICK_MODIFIER_LABEL[m]}</span>
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 

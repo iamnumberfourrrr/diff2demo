@@ -7,7 +7,7 @@ import type { Failure, Repairer } from './takes.ts';
 
 const ACTIONS_SPEC = `Actions (each Step's "actions" run in order while its narration plays):
   {"action":"goto","path":"/route"}                         navigate (relative to the base URL)
-  {"action":"click","selector":S}
+  {"action":"click","selector":S,"modifiers":["ControlOrMeta"]?}   hold modifiers for Cmd/Ctrl-click, Shift-click ("Alt","Control","ControlOrMeta","Meta","Shift")
   {"action":"fill","selector":S,"value":"text"}             types the value visibly ("" clears)
   {"action":"press","key":"Enter","selector":S?}
   {"action":"hover","selector":S}

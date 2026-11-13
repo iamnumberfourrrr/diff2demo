@@ -1,5 +1,5 @@
 import type { Plan } from './types.ts';
-import { ACTION_NAMES, WAIT_CONDITIONS } from './types.ts';
+import { ACTION_NAMES, CLICK_MODIFIERS, WAIT_CONDITIONS } from './types.ts';
 
 export type Json = Record<string, unknown>;
 
@@ -22,7 +22,13 @@ function checkAction(v: unknown, where: string): string[] {
   };
   switch (name) {
     case 'goto': need('path'); break;
-    case 'click': case 'hover': case 'highlight': need('selector'); break;
+    case 'click':
+      need('selector');
+      if (a.modifiers !== undefined && (!Array.isArray(a.modifiers) || !a.modifiers.every((m) => CLICK_MODIFIERS.includes(m)))) {
+        errs.push(`${where}: "modifiers" must be an array of ${CLICK_MODIFIERS.join(', ')}`);
+      }
+      break;
+    case 'hover': case 'highlight': need('selector'); break;
     case 'fill': case 'select': need('selector'); need('value', true); break;
     case 'press': need('key'); if (a.selector !== undefined) need('selector'); break;
     case 'scroll':

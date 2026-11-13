@@ -1,5 +1,5 @@
-export type { Action, ActionName, Box, Fingerprint, Plan, Point, Step, WaitCondition } from './plan/types.ts';
-export { ACTION_NAMES, WAIT_CONDITIONS } from './plan/types.ts';
+export type { Action, ActionName, Box, ClickModifier, Fingerprint, Plan, Point, Step, WaitCondition } from './plan/types.ts';
+export { ACTION_NAMES, CLICK_MODIFIERS, WAIT_CONDITIONS } from './plan/types.ts';
 export { validatePlan, parsePlan } from './plan/validate.ts';
 export type { ProjectConfig } from './config.ts';
 export { CONFIG_FILE, DEFAULTS, configPath, loadConfig, writeConfig } from './config.ts';

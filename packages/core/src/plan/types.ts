@@ -3,6 +3,10 @@
 /** Fractions of an element's box, [fx, fy], 0..1. [0.5, 0.5] is the centre. */
 export type Point = [number, number];
 
+/** Held while clicking: Cmd/Ctrl-click, Shift-click, Alt-click. */
+export type ClickModifier = 'Alt' | 'Control' | 'ControlOrMeta' | 'Meta' | 'Shift';
+export const CLICK_MODIFIERS: readonly ClickModifier[] = ['Alt', 'Control', 'ControlOrMeta', 'Meta', 'Shift'];
+
 export interface Box { x: number; y: number; width: number; height: number }
 
 /** Identifying traits of an element observed while recording. */
@@ -31,7 +35,8 @@ interface Targeted {
 
 export type Action =
   | { action: 'goto'; path: string }
-  | ({ action: 'click' | 'hover' | 'highlight' } & Targeted)
+  | ({ action: 'click'; modifiers?: ClickModifier[] } & Targeted)
+  | ({ action: 'hover' | 'highlight' } & Targeted)
   | ({ action: 'fill'; value: string } & Targeted)
   | ({ action: 'select'; value: string } & Targeted)
   | ({ action: 'press'; key: string } & Partial<Targeted>)

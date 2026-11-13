@@ -1,4 +1,4 @@
-import type { Action, Plan, Step, WaitCondition } from '../../shared/api.ts';
+import type { Action, ClickModifier, Plan, Step, WaitCondition } from '../../shared/api.ts';
 
 export type ActionKind = Action['action'];
 
@@ -27,6 +27,17 @@ export const WAIT_CONDITION_LABEL: Record<WaitCondition, string> = {
   text: 'text appears',
   url: 'the URL contains',
   'network-idle': 'the network is idle',
+};
+
+/** Modifier keys the click editor offers; ControlOrMeta follows the author's OS. */
+export const CLICK_MODIFIERS: readonly ClickModifier[] = ['ControlOrMeta', 'Shift', 'Alt', 'Control', 'Meta'];
+
+export const CLICK_MODIFIER_LABEL: Record<ClickModifier, string> = {
+  ControlOrMeta: 'Cmd/Ctrl',
+  Shift: 'Shift',
+  Alt: 'Alt/Option',
+  Control: 'Control',
+  Meta: 'Cmd/Windows',
 };
 
 export function selectorOf(a: Action): string | undefined {
@@ -70,7 +81,10 @@ export function describeAction(a: Action): string {
   switch (a.action) {
     case 'goto':
       return `Go to ${a.path}`;
-    case 'click':
+    case 'click': {
+      const held = 'modifiers' in a && a.modifiers?.length ? ` [${a.modifiers.map((m) => CLICK_MODIFIER_LABEL[m]).join('+')}]` : '';
+      return `Click ${a.selector}${held}`;
+    }
     case 'hover':
     case 'highlight':
       return `${ACTION_LABEL[a.action]} ${a.selector}`;

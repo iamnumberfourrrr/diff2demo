@@ -1,9 +1,8 @@
 // The Studio's HTTP contract, shared by the server (packages/studio/server) and the UI (packages/studio/src).
 // Types only: safe to import from Node (type stripping) and from Vite.
-import type { Action, Box, Fingerprint, Plan, Step, WaitCondition } from '../../core/src/plan/types.ts';
+import type { Action, Box, ClickModifier, Fingerprint, Plan, Step, WaitCondition } from '../../core/src/plan/types.ts';
 
-export type { Action, Box, Fingerprint, Plan, Step, WaitCondition };
-
+export type { Action, Box, ClickModifier, Fingerprint, Plan, Step, WaitCondition };
 export type ProjectId = string;
 export type DemoId = string;
 export type JobId = string;

@@ -30,7 +30,7 @@ export interface ProjectConfig {
 }
 
 export const DEFAULTS = {
-  viewport: { width: 1280, height: 720 },
+  viewport: { width: 1920, height: 1080 },
   browser: { source: 'launch' } satisfies BrowserConfig,
   repairAttempts: 2,
   outWidth: 1920,

@@ -1,7 +1,7 @@
 // Performs Actions on the Target App. Paced (filming: gliding cursor, typing delay) or not (replaying unfilmed).
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
-import type { Action, Box, Point, WaitCondition } from '../plan/types.ts';
+import type { Action, Box, ClickModifier, Point, WaitCondition } from '../plan/types.ts';
 import type { Viewport } from './browser.ts';
 import { locate } from './locate.ts';
 
@@ -121,7 +121,7 @@ export class Actor {
     if (paced) await this.rest(250);
     try {
       switch (a.action) {
-        case 'click': await this.click(point); break;
+        case 'click': await this.click(point, a.modifiers); break;
         case 'fill':
           await this.click(point);
           await loc.fill('', { timeout: 3000 });
@@ -191,11 +191,16 @@ export class Actor {
     }
   }
 
-  private async click(p: { x: number; y: number }): Promise<void> {
+  private async click(p: { x: number; y: number }, modifiers?: ClickModifier[]): Promise<void> {
     await this.o.page.evaluate(([x, y]) => window.__d2d?.ripple(x, y), [p.x, p.y]).catch(() => {});
-    await this.o.page.mouse.down();
-    await this.rest(60);
-    await this.o.page.mouse.up();
+    for (const m of modifiers ?? []) await this.o.page.keyboard.down(m);
+    try {
+      await this.o.page.mouse.down();
+      await this.rest(60);
+      await this.o.page.mouse.up();
+    } finally {
+      for (const m of [...(modifiers ?? [])].reverse()) await this.o.page.keyboard.up(m).catch(() => {});
+    }
   }
 
   /** Runs `wait`, left out of the video when `cut` and filming. Wall time spent does not count against the Narration. */
