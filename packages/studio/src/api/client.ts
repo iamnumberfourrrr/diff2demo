@@ -89,20 +89,23 @@ export const api = {
   detectConfig: (pid: string) => request<ProjectConfigDTO>('POST', `/api/projects/${pid}/detect`),
   saveConfig: (pid: string, config: ProjectConfigDTO) =>
     request<ProjectSummary>('PUT', `/api/projects/${pid}/config`, config),
-  planDemo: (pid: string, sha: string, hint?: string) =>
-    request<DemoSummary>('POST', `/api/projects/${pid}/demos`, hint ? { sha, hint } : { sha }),
+  planDemo: (pid: string, shas: string[], hint?: string) =>
+    request<DemoSummary>('POST', `/api/projects/${pid}/demos`, hint ? { shas, hint } : { shas }),
+  gitSwitch: (pid: string, branch: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/switch`, { branch }),
+  gitFetch: (pid: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/fetch`),
+  gitPull: (pid: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/pull`),
 
   demo: (did: string) => request<DemoDetail>('GET', `/api/demos/${did}`),
   savePlan: (did: string, plan: Plan) => request<DemoDetail>('PUT', `/api/demos/${did}/plan`, plan),
   setAuthProfile: (did: string, name: string | null) =>
     request<DemoDetail>('PUT', `/api/demos/${did}/auth-profile`, { name }),
   removeDemo: (did: string) => request<unknown>('DELETE', `/api/demos/${did}`),
-  rehearse: (did: string) => request<Job>('POST', `/api/demos/${did}/rehearse`),
+  /** Films these Steps (default: every Step without a fresh Take). */
+  record: (did: string, steps?: number[]) => request<Job>('POST', `/api/demos/${did}/record`, steps ? { steps } : {}),
   decideRepair: (did: string, accept: boolean) =>
     request<DemoDetail>('POST', `/api/demos/${did}/repair`, { accept }),
   synthesizeVoice: (did: string, step: number) => request<ClipInfo>('POST', `/api/demos/${did}/voice/${step}`),
   render: (did: string) => request<Job>('POST', `/api/demos/${did}/render`),
-  rerecordStep: (did: string, step: number) => request<Job>('POST', `/api/demos/${did}/steps/${step}/rerecord`),
   openPicker: (did: string, step: number, action: number, field?: 'selector' | 'to') =>
     request<PickerFrame>('POST', `/api/demos/${did}/picker`, field ? { step, action, field } : { step, action }),
   pickPoint: (sid: string, x: number, y: number) => request<PickerFrame>('POST', `/api/picker/${sid}/pick`, { x, y }),

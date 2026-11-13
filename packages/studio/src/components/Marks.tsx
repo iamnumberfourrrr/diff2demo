@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { LoaderCircle } from 'lucide-react';
-import type { StepStatus } from '../../shared/api.ts';
+import type { FrameState } from '../lib/run.ts';
 
-/** Check drawn inside a boxed corner stamp when the Step passed. */
+/** Check drawn inside a boxed corner stamp when the Step was filmed. */
 export function CheckMark() {
   return (
     <svg className="mark mark-check" viewBox="0 0 24 24" aria-hidden="true">
@@ -57,55 +57,43 @@ export function Spinner() {
 
 /** Marks drawn over a frame's shot. A not-reached frame gets a hatch class instead; see FrameGrid.
  *  `index` is the frame's place on the sheet order; it staggers the check draw. */
-export function ShotMarks({
-  status,
-  rehearsing,
-  index = 0,
-}: {
-  status: StepStatus | undefined;
-  rehearsing: boolean;
-  index?: number;
-}) {
-  if (status === undefined) return null;
+export function ShotMarks({ state, repaired = false, index = 0 }: { state: FrameState; repaired?: boolean; index?: number }) {
   const delay = { '--i': index } as CSSProperties;
-  switch (status) {
-    case 'running':
-      return <span className="mark-slot" key={status}><Spinner /></span>;
-    case 'pending':
-      return rehearsing ? <span className="mark-slot" key={status}><Spinner /></span> : null;
-    case 'passed':
-      return (
-        <span className="stamp" style={delay} key={status}>
-          <CheckMark />
-        </span>
-      );
-    case 'repaired':
+  switch (state) {
+    case 'filming':
+    case 'replaying':
+      return <span className="mark-slot" key={state}><Spinner /></span>;
+    case 'filmed':
+    case 'fresh':
+    case 'drifted':
       return (
         <>
-          <span className="mark-slot" key={status}>
-            <CorrectionBrackets />
-          </span>
-          <span className="stamp" style={delay} key={status}>
+          {repaired && (
+            <span className="mark-slot" key={`${state}-fix`}>
+              <CorrectionBrackets />
+            </span>
+          )}
+          <span className="stamp" style={delay} key={state}>
             <CheckMark />
           </span>
         </>
       );
     case 'failed':
       return (
-        <span className="stamp stamp-fail" style={delay} key={status}>
+        <span className="stamp stamp-fail" style={delay} key={state}>
           <FailX />
         </span>
       );
-    case 'not-reached':
+    default:
       return null;
   }
 }
 
 /** Marks drawn around a whole sheet: the red-pencil ring and its "Repair ready" tab. */
-export function SheetMarks({ status, repairReady }: { status: StepStatus | undefined; repairReady: boolean }) {
-  if (status !== 'failed') return null;
+export function SheetMarks({ state, repairReady }: { state: FrameState; repairReady: boolean }) {
+  if (state !== 'failed') return null;
   return (
-    <span className="sheet-mark" key={status}>
+    <span className="sheet-mark" key={state}>
       <PencilRing />
       {repairReady && <span className="repair-tab">Repair ready</span>}
     </span>

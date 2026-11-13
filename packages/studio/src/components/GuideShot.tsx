@@ -39,7 +39,7 @@ export function GuideShot({
         {shot ? (
           <img src={shot} alt="Guide shot of this Step" />
         ) : (
-          <div className="guide-empty">No Guide shot yet. Rehearse the Demo to capture one.</div>
+          <div className="guide-empty">No Guide shot yet. Film the Step to capture one.</div>
         )}
         {actions.map((a, j) => {
           const box = boxOf(a);

@@ -1,5 +1,5 @@
 import type { Plan } from './types.ts';
-import { ACTION_NAMES } from './types.ts';
+import { ACTION_NAMES, WAIT_CONDITIONS } from './types.ts';
 
 export type Json = Record<string, unknown>;
 
@@ -36,6 +36,14 @@ function checkAction(v: unknown, where: string): string[] {
     case 'wait':
       if (a.seconds !== undefined && !(typeof a.seconds === 'number' && a.seconds >= 0)) errs.push(`${where}: "seconds" must be a number >= 0`);
       if (a.until !== undefined && a.until !== 'narration') errs.push(`${where}: "until" may only be "narration"`);
+      if (a.cut !== undefined && typeof a.cut !== 'boolean') errs.push(`${where}: "cut" must be true or false`);
+      if (a.cut === true && a.until === 'narration') errs.push(`${where}: a wait "until narration" can't be cut: the Narration is heard over it`);
+      break;
+    case 'waitUntil':
+      if (!WAIT_CONDITIONS.some((c) => c === a.until)) errs.push(`${where}: "until" must be one of ${WAIT_CONDITIONS.join(', ')}`);
+      else if (a.until !== 'network-idle') need('value');
+      if (a.timeout !== undefined && !(typeof a.timeout === 'number' && a.timeout > 0)) errs.push(`${where}: "timeout" must be a number of seconds > 0`);
+      if (a.cut !== undefined && typeof a.cut !== 'boolean') errs.push(`${where}: "cut" must be true or false`);
       break;
   }
   if (a.at !== undefined && !isPoint(a.at)) errs.push(`${where}: "at" must be [fx, fy] within 0..1`);

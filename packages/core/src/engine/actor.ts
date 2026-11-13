@@ -1,7 +1,7 @@
-// Performs Actions on the Target App. Paced (Recording: gliding cursor, typing delay) or not (Rehearsal).
+// Performs Actions on the Target App. Paced (filming: gliding cursor, typing delay) or not (replaying unfilmed).
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
-import type { Action, Box, Point } from '../plan/types.ts';
+import type { Action, Box, Point, WaitCondition } from '../plan/types.ts';
 import type { Viewport } from './browser.ts';
 import { locate } from './locate.ts';
 
@@ -23,20 +23,31 @@ export interface ActorOptions {
   page: Page;
   viewport: Viewport;
   baseUrl: string;
+  /** Initial pacing; `Actor.paced` can change it later (replay unfilmed, then film on the same page). */
   paced: boolean;
   /** Called with every resolved target, e.g. to record its Fingerprint. */
   onTarget?: (action: Action, field: TargetField, loc: Locator, box: Box) => Promise<void>;
 }
 
+/** What a cut wait pauses: the Screencast filming the current Step. */
+export interface Cutter {
+  cut(): void;
+  resume(): void;
+}
+
 /** Bottom band covered by the caption and top band, where a target is scrolled out of. */
 const CAPTION_BAND = 110, TOP_BAND = 60;
 const FIND_TIMEOUT = 6000;
-const PASSIVE: Record<string, true> = { highlight: true, hover: true, scroll: true, wait: true };
+const PASSIVE: Record<string, true> = { highlight: true, hover: true, scroll: true, wait: true, waitUntil: true };
+const WAIT_TIMEOUT = 30;
 
 export class Actor {
   readonly o: ActorOptions;
   mouse: { x: number; y: number };
-  /** Epoch ms at which the current Step's Narration ends (Recording). */
+  paced: boolean;
+  /** Set while filming; cut waits pause it. */
+  cutter: Cutter | null = null;
+  /** Epoch ms at which the current Step's Narration ends (filming). */
   narrationEnds = 0;
   /** The last element pointed at in the current Step. */
   lastBox: Box | null = null;
@@ -45,6 +56,7 @@ export class Actor {
   constructor(o: ActorOptions) {
     this.o = o;
     this.mouse = { x: o.viewport.width / 2, y: o.viewport.height / 2 };
+    this.paced = o.paced;
   }
 
   url(p: string): string { return new URL(p, this.o.baseUrl).toString(); }
@@ -59,7 +71,8 @@ export class Actor {
   }
 
   async perform(a: Action): Promise<void> {
-    const { page, paced } = this.o;
+    const { page } = this.o;
+    const paced = this.paced;
     switch (a.action) {
       case 'goto':
         await page.goto(this.url(a.path), { waitUntil: 'load', timeout: 30_000 })
@@ -69,8 +82,11 @@ export class Actor {
         if (this.captionText) await this.caption(this.captionText);
         return;
       case 'wait':
-        if (a.seconds) await sleep(a.seconds * 1000);
+        if (a.seconds) await this.cutting(a.cut, () => sleep(a.seconds! * 1000));
         if (a.until === 'narration' && paced) await sleep(Math.max(0, this.narrationEnds - Date.now()));
+        return;
+      case 'waitUntil':
+        await this.cutting(a.cut, () => this.waitUntil(a.until, a.value ?? '', (a.timeout ?? WAIT_TIMEOUT) * 1000));
         return;
     }
     if (a.action === 'scroll' && !a.selector) {
@@ -166,6 +182,44 @@ export class Actor {
     await this.o.page.mouse.down();
     await sleep(60);
     await this.o.page.mouse.up();
+  }
+
+  /** Runs `wait`, left out of the video when `cut` and filming. Wall time spent does not count against the Narration. */
+  private async cutting(cut: boolean | undefined, wait: () => Promise<void>): Promise<void> {
+    const c = cut && this.paced ? this.cutter : null;
+    if (!c) return wait();
+    const since = Date.now();
+    c.cut();
+    try {
+      await wait();
+    } finally {
+      c.resume();
+      this.narrationEnds += Date.now() - since;
+    }
+  }
+
+  private async waitUntil(until: WaitCondition, value: string, timeout: number): Promise<void> {
+    const { page } = this.o;
+    const fail = (what: string) => () => {
+      throw new ActionError('failed', `waitUntil ${until}${value ? ` ${value}` : ''}: ${what} within ${timeout / 1000}s`);
+    };
+    switch (until) {
+      case 'visible':
+        await locate(page, value).waitFor({ state: 'visible', timeout }).catch(fail('never became visible'));
+        break;
+      case 'hidden':
+        await locate(page, value).waitFor({ state: 'hidden', timeout }).catch(fail('was still visible'));
+        break;
+      case 'text':
+        await page.getByText(value).first().waitFor({ state: 'visible', timeout }).catch(fail('the text never appeared'));
+        break;
+      case 'url':
+        await page.waitForURL((u) => u.href.includes(value), { timeout }).catch(fail('the URL never matched'));
+        break;
+      case 'network-idle':
+        await page.waitForLoadState('networkidle', { timeout }).catch(fail('requests were still in flight'));
+        break;
+    }
   }
 
   /** "Network idle" stand-in: no pending loads and no busy indicators, or their count steady for a second. */

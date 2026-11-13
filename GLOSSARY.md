@@ -43,7 +43,7 @@ A single interaction performed on the Target App, such as navigating, clicking, 
 _Avoid_: Command, event, operation
 
 **Fingerprint**:
-The identifying traits of an Action's target element observed during Rehearsal, used to find it again when its selector no longer matches.
+The identifying traits of an Action's target element observed while filming, used to find it again when its selector no longer matches.
 _Avoid_: Locator, signature, selector
 
 **Setup**:
@@ -56,16 +56,24 @@ _Avoid_: Say, voiceover text, caption
 
 ## Production
 
-**Rehearsal**:
-An unfilmed, unnarrated run of a Plan against the Target App that proves every Action can be performed before a Recording is made.
-_Avoid_: Dry run, validation, test run
+**Take**:
+One Step filmed on its own, paced to its Narration. A Step that fails while it is filmed gets no Take.
+_Avoid_: Clip, segment, shot, rehearsal
+
+**Replay**:
+Performing the Setup and earlier Steps unfilmed, to bring the Target App to where a Take starts.
+_Avoid_: Rehearsal, dry run, warm-up
+
+**Cut**:
+A wait left out of the video: the Target App keeps working while the viewer sees it jump ahead.
+_Avoid_: Skip, trim, pause
 
 **Repair**:
-A revision of a Plan's failed Actions by the planner, using what the Rehearsal observed on the page.
+A revision of a failed Step (or the Setup) by the planner, using what was on the page when it failed.
 _Avoid_: Self-healing, auto-fix, retry
 
 **Recording**:
-The silent captured video of a Plan being performed, with its per-Step timing.
+The silent video of a whole Plan: every Step's Take joined in order, with its per-Step timing.
 _Avoid_: Capture, screencast
 
 ## Outputs

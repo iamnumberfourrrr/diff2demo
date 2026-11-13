@@ -23,7 +23,7 @@ export interface ProjectConfig {
   authProfile?: string;
   voice?: VoiceConfig;
   planner?: PlannerConfig;
-  /** Most Repairs per Rehearsal. */
+  /** Most Repairs per recording run. */
   repairAttempts?: number;
   /** Width of the output video, px. */
   outWidth?: number;

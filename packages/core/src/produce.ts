@@ -1,8 +1,8 @@
-// Change → Plan → Rehearsal (+ Repair) → Narration → Recording → Demo, Preview, Guide.
+// Change → Plan → Narration → Takes (one per Step, + Repair) → joined Recording → Demo, Preview, Guide.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Plan } from './plan/types.ts';
+import type { Plan, Step } from './plan/types.ts';
 import { validatePlan } from './plan/validate.ts';
 import type { ProjectConfig } from './config.ts';
 import { DEFAULTS } from './config.ts';
@@ -12,9 +12,8 @@ import { createPlanner, defaultPlannerConfig } from './planner/index.ts';
 import type { Planner } from './planner/types.ts';
 import { createVoice, DEFAULT_VOICE } from './voice/index.ts';
 import type { Clip } from './voice/types.ts';
-import { rehearse } from './rehearse.ts';
+import { joinTakes, loadTakes, pruneTakes, recordTakes, takeShots, takeStatuses } from './takes.ts';
 import { renderReport } from './report.ts';
-import { record } from './record.ts';
 import { writeOutputs } from './outputs.ts';
 import { startTargetApp } from './server.ts';
 import { loadKeys } from './user.ts';
@@ -22,14 +21,16 @@ import { loadKeys } from './user.ts';
 export interface ProduceOptions {
   repo: string;
   config: ProjectConfig;
-  /** Demo file, `.mp4`; siblings share its base name. */
+  /** Demo file, `.mp4`; siblings share its base name, Takes live in `<base>.takes/`. */
   out: string;
   /** Use this Plan (updated in place with Fingerprints and Repairs) instead of planning from a Change. */
   planFile?: string;
   /** git range of the Change, when planning. */
   range?: string;
   hint?: string;
-  stopAfter?: 'plan' | 'rehearse';
+  stopAfter?: 'plan';
+  /** Film these Steps (0-based) again even when their Takes are fresh. */
+  retake?: number[];
   log: (line: string) => void;
 }
 
@@ -40,7 +41,8 @@ export interface ProduceResult {
   outputs: string[];
 }
 
-export class RehearsalFailed extends Error {}
+/** A Step could not be filmed: no Demo was written. */
+export class RecordingFailed extends Error {}
 
 export async function produce(o: ProduceOptions): Promise<ProduceResult> {
   const { config: c, log } = o;
@@ -67,42 +69,60 @@ export async function produce(o: ProduceOptions): Promise<ProduceResult> {
   }
   if (o.stopAfter === 'plan') return { passed: true, planFile, outputs: [] };
 
-  const app = await startTargetApp(c.url, c.start, o.repo, log);
+  const takesDir = base + '.takes';
   const work = mkdtempSync(path.join(os.tmpdir(), 'diff2demo-'));
-  try {
-    const browser = c.browser ?? DEFAULTS.browser;
-    const session = { viewport: c.viewport ?? DEFAULTS.viewport, authProfile: c.authProfile };
-    let repairer;
-    try {
-      repairer = plannerRepairer(getPlanner(), o.repo, c.url, log);
-    } catch (e) {
-      log(`  (no planner, so no Repair: ${(e as Error).message.split('\n')[0]})`);
+  const voiceCfg = c.voice ?? DEFAULT_VOICE;
+  const voice = createVoice(voiceCfg, keys);
+  const clips = new Map<string, Clip>();
+  const narrate = async (step: Step): Promise<Clip> => {
+    let clip = clips.get(step.narration);
+    if (!clip) {
+      clip = await voice.synthesize(step.narration, path.join(work, `narration-${clips.size}`));
+      clips.set(step.narration, clip);
     }
-    const shotsDir = path.join(work, 'shots');
-    const report = await rehearse(plan, {
-      browser, session, baseUrl: c.url, log, shotsDir, repairer, attempts: c.repairAttempts ?? DEFAULTS.repairAttempts,
-    });
-    savePlan(planFile, plan);
-    const reportFile = base + '.report.md';
-    writeFileSync(reportFile, renderReport(plan, report));
-    if (!report.passed) throw new RehearsalFailed(`Rehearsal failed; no Recording was made. See ${displayPath(reportFile)}`);
-    const screenshots = report.rounds.at(-1)!.run.screenshots;
-    if (o.stopAfter === 'rehearse') return { passed: true, planFile, reportFile, outputs: [] };
-
-    const voiceCfg = c.voice ?? DEFAULT_VOICE;
+    return clip;
+  };
+  let app: { stop(): void } | undefined;
+  try {
     log(`• Narrating with ${voiceCfg.provider}${voiceCfg.voice ? ` (${voiceCfg.voice})` : ''} …`);
-    const voice = createVoice(voiceCfg, keys);
-    const clips: Clip[] = [];
-    for (const [i, s] of plan.steps.entries()) clips.push(await voice.synthesize(s.narration, path.join(work, `narration-${String(i).padStart(2, '0')}`)));
-
-    log(`• Recording ${c.url} (${browser.source}) …`);
-    const rec = await record(plan, clips, { browser, session, baseUrl: c.url, workDir: work, outWidth: c.outWidth ?? DEFAULTS.outWidth, log });
+    for (const s of plan.steps) await narrate(s);
+    const statuses = takeStatuses(plan, loadTakes(takesDir), plan.steps.map((s) => clips.get(s.narration)!.duration));
+    const retake = new Set(o.retake ?? []);
+    const steps = statuses.flatMap((s, i) => (s.state !== 'fresh' || retake.has(i) ? [i] : []));
+    const reportFile = base + '.report.md';
+    if (steps.length) {
+      app = await startTargetApp(c.url, c.start, o.repo, log);
+      const browser = c.browser ?? DEFAULTS.browser;
+      let repairer;
+      try {
+        repairer = plannerRepairer(getPlanner(), o.repo, c.url, log);
+      } catch (e) {
+        log(`  (no planner, so no Repair: ${(e as Error).message.split('\n')[0]})`);
+      }
+      const kept = plan.steps.length - steps.length;
+      log(`• Recording ${c.url} (${browser.source}): filming ${steps.length} Step${steps.length === 1 ? '' : 's'}${kept ? `, keeping ${kept} Take${kept === 1 ? '' : 's'}` : ''} …`);
+      const report = await recordTakes(plan, {
+        browser, session: { viewport: c.viewport ?? DEFAULTS.viewport, authProfile: c.authProfile }, baseUrl: c.url,
+        outWidth: c.outWidth ?? DEFAULTS.outWidth, log, dir: takesDir, steps, narrate: (_, step) => narrate(step),
+        repairer, attempts: c.repairAttempts ?? DEFAULTS.repairAttempts,
+        onTake: () => savePlan(planFile, plan),
+      });
+      savePlan(planFile, plan);
+      writeFileSync(reportFile, renderReport(plan, report));
+      if (!report.passed) throw new RecordingFailed(`A Step could not be filmed; no Demo was written. See ${displayPath(reportFile)}`);
+    } else {
+      log('• Every Step already has a Take; joining them');
+    }
+    pruneTakes(takesDir, plan);
 
     log('• Writing the Demo, captions, Preview and Guide …');
-    const outputs = writeOutputs(plan, rec, clips, screenshots, o.out, work);
-    return { passed: true, planFile, reportFile, outputs };
+    const stepClips: Clip[] = [];
+    for (const s of plan.steps) stepClips.push(await narrate(s));
+    const rec = joinTakes(plan, takesDir, stepClips, path.join(work, 'recording.mp4'));
+    const outputs = writeOutputs(plan, rec, stepClips, takeShots(plan, takesDir), o.out, work);
+    return { passed: true, planFile, reportFile: steps.length ? reportFile : undefined, outputs };
   } finally {
-    app.stop();
+    app?.stop();
     rmSync(work, { recursive: true, force: true });
   }
 }

@@ -92,7 +92,7 @@ TypeScript workspace with packages `core` and `cli` (`studio` arrives in M2). Th
 - Look: the Storyboard direction ([packages/studio/DESIGN.md](../packages/studio/DESIGN.md)). The design finish review returned *ship*.
 - Dogfood: `../output/m2-dogfood/studio.*`, a 78.6 s Demo with 9 Steps. The live planner wrote it from the M2 commit, using the repo's own `diff2demo.config.json` (`uiPaths` limited to the Studio UI). All 9 Steps passed Rehearsal on the first run. It was filmed against a second Studio instance and tours a rendered Demo, the Repaired Step 5, Outputs, and a failed Demo's red-pencil ring.
 
-Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-directory.md)). Narration-only edits keep a Demo rendered, so a reworded Step can be re-recorded alone; edits to Actions or Setup require a new Rehearsal.
+Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-directory.md)). Narration-only edits keep a Demo rendered, so a reworded Step can be re-recorded alone; edits to Actions or Setup require a new Rehearsal. *(Superseded by M2.1: Rehearsal and re-recording became per-Step Takes.)*
 
 **Known limits:**
 
@@ -100,6 +100,15 @@ Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-dir
 - One job runs at a time; a job waiting for your Repair decision lets the next one run.
 - The Studio targets desktop browsers; below about 760 px wide the top bar clips.
 
+### M2.1: Takes and Projects
+
+| Epic | Acceptance |
+|---|---|
+| **Takes** ([ADR 0008](./adr/0008-steps-filmed-one-take-each.md)) | Rehearsal is gone. Each Step is filmed into its own Take; the Steps before it are replayed unfilmed. A failing Step gets no Take and is Repaired, then filmed again. Render joins the Takes without a browser. The CLI keeps Takes beside `--out` and films only Steps without a current one. |
+| **Cut waits** | `waitUntil` (element visible or hidden, text, URL, network idle) and `wait` take `cut`: filming pauses while the Target App works, and the video jumps to the result. |
+| **Grouped Changes** | Plan one Demo from several commits: contiguous commits as one range, others as one diff per commit. |
+| **Branches** | Switch branch, fetch and pull from a Project card; refused while a job runs for the Project. |
+| **Workspace** | Collapsible Project cards; a Projects sidebar and several Demos open as tabs. |
 
 ### M3: Inputs and Stages
 
@@ -113,7 +122,7 @@ Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-dir
 
 ## Later (decided, not scheduled)
 
-- **GitHub Action and PR comment:** headless render on PRs that posts one comment with the Preview, the Demo link, the Plan, and Rehearsal results. Same-repo PRs only; fork PRs are never run ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)). Optional bucket storage (S3/R2/GCS) for permanent links ships with it, since the comment is its only consumer.
+- **GitHub Action and PR comment:** headless render on PRs that posts one comment with the Preview, the Demo link, the Plan, and the filming report. Same-repo PRs only; fork PRs are never run ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)). Optional bucket storage (S3/R2/GCS) for permanent links ships with it, since the comment is its only consumer.
 - **Public release:** flip to open source under Apache-2.0.
 
 ## Out of scope

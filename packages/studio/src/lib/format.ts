@@ -24,10 +24,9 @@ export function seconds(s: number): string {
 export const DEMO_STATE_LABEL: Record<DemoState, string> = {
   planning: 'Planning',
   draft: 'Draft',
-  rehearsing: 'Rehearsing',
+  recording: 'Recording',
   'needs-repair-decision': 'Repair proposed',
-  'rehearsal-failed': 'Rehearsal failed',
-  rehearsed: 'Rehearsed',
+  recorded: 'Recorded',
   rendering: 'Rendering',
   rendered: 'Rendered',
   error: 'Error',
@@ -46,25 +45,24 @@ export function isActive(job: Job): boolean {
   return job.state === 'queued' || job.state === 'running' || job.state === 'waiting';
 }
 
-const LOCKED: readonly DemoState[] = ['planning', 'rehearsing', 'needs-repair-decision', 'rendering'];
+const LOCKED: readonly DemoState[] = ['planning', 'recording', 'needs-repair-decision', 'rendering'];
 
 /** States where a job or a Repair decision owns the Demo; its Plan is read-only in the Studio. */
 export function isLockedState(state: DemoState): boolean {
   return LOCKED.includes(state);
 }
 
-/** Badge tone: red for failure or correction, green for passed, neutral while running. */
+/** Badge tone: red for failure or correction, green when every Step is filmed, neutral while running. */
 export function stateTone(state: DemoState): 'passed' | 'failed' | 'live' | undefined {
   switch (state) {
-    case 'rehearsed':
+    case 'recorded':
     case 'rendered':
       return 'passed';
-    case 'rehearsal-failed':
     case 'needs-repair-decision':
     case 'error':
       return 'failed';
     case 'planning':
-    case 'rehearsing':
+    case 'recording':
     case 'rendering':
       return 'live';
     default:

@@ -10,7 +10,7 @@ test('one job runs at a time; a job waiting on the author yields its slot', asyn
   const decision = Promise.withResolvers<void>();
   const order: string[] = [];
 
-  const a = q.enqueue('rehearse', 'p', 'demo-a', 'A', async (ctx) => {
+  const a = q.enqueue('record', 'p', 'demo-a', 'A', async (ctx) => {
     order.push('a:start');
     ctx.waiting(true, 'Waiting for your Repair decision');
     await decision.promise;
@@ -41,7 +41,7 @@ test('one job runs at a time; a job waiting on the author yields its slot', asyn
 
 test('cancelling a waiting job aborts its signal', async () => {
   const q = new Queue(new Bus());
-  const job = q.enqueue('rehearse', 'p', 'demo', 'R', async (ctx) => {
+  const job = q.enqueue('record', 'p', 'demo', 'R', async (ctx) => {
     ctx.waiting(true);
     const aborted = Promise.withResolvers<void>();
     ctx.signal.addEventListener('abort', () => aborted.resolve(), { once: true });
@@ -58,5 +58,5 @@ test('cancelling a waiting job aborts its signal', async () => {
 test('a Demo cannot queue a second job while one is pending', () => {
   const q = new Queue(new Bus());
   q.enqueue('render', 'p', 'demo', 'R', () => new Promise(() => {}));
-  assert.throws(() => q.enqueue('rehearse', 'p', 'demo', 'R2', async () => {}), /already has a job/);
+  assert.throws(() => q.enqueue('record', 'p', 'demo', 'R2', async () => {}), /already has a job/);
 });

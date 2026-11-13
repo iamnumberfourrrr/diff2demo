@@ -1,6 +1,6 @@
 import { Check, TriangleAlert, X } from 'lucide-react';
 import type { DemoDetail } from '../../shared/api.ts';
-import { activeFailure } from '../lib/rehearsal.ts';
+import { activeFailure } from '../lib/run.ts';
 import { type RepairRow, repairRows, repairSide } from '../lib/plan.ts';
 
 /** One side of the Repair: Before shows the replaced values struck through, After shows the new ones in blue. */
@@ -31,10 +31,10 @@ export function RepairCard({
   busy: boolean;
   onDecide: (accept: boolean) => void;
 }) {
-  const rehearsal = demo.rehearsal;
-  const proposal = rehearsal?.proposal;
-  if (!rehearsal || !proposal) return null;
-  const failure = activeFailure(rehearsal);
+  const run = demo.run;
+  const proposal = run?.proposal;
+  if (!run || !proposal) return null;
+  const failure = activeFailure(run);
   const where = proposal.step < 0 ? 'Setup' : `Step ${proposal.step + 1}`;
   const beforeNarration = repairSide(proposal.before).narration;
   const afterNarration = repairSide(proposal.after).narration;
@@ -70,7 +70,7 @@ export function RepairCard({
           </div>
         </div>
       </div>
-      <p className="muted">Accept to change your Plan, or reject it and fix the {where} yourself.</p>
+      <p className="muted">Accept to change your Plan and film {where} again, or reject it and fix the {where} yourself.</p>
       <div className="repair-actions">
         <button type="button" className="btn primary" disabled={busy} onClick={() => onDecide(true)}>
           <Check size={16} strokeWidth={1.75} aria-hidden="true" /> Accept Repair

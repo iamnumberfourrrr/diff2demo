@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Crosshair, Plus, Trash2 } from 'lucide-react';
-import type { Action, Fingerprint } from '../../shared/api.ts';
-import { ACTION_KINDS, ACTION_LABEL, changeKind, defaultAction, moveIn, removeAt, replaceAt, selectorOf } from '../lib/plan.ts';
+import type { Action, Fingerprint, WaitCondition } from '../../shared/api.ts';
+import { ACTION_KINDS, ACTION_LABEL, WAIT_CONDITION_LABEL, changeKind, defaultAction, moveIn, removeAt, replaceAt, selectorOf } from '../lib/plan.ts';
 import { NumberField, TextField } from './Fields.tsx';
 import { FailX } from './Marks.tsx';
 
@@ -220,39 +220,98 @@ function ActionFields({
     case 'wait': {
       const narration = a.until === 'narration';
       return (
-        <div className="selector-row">
-          <label className="field">
-            <span>Pause</span>
-            <select
-              className="select"
-              value={narration ? 'narration' : 'seconds'}
-              disabled={locked}
-              onChange={(e) =>
-                onChange(
-                  e.target.value === 'narration'
-                    ? { action: 'wait', until: 'narration' }
-                    : { action: 'wait', seconds: 1 },
-                )
-              }
-            >
-              <option value="seconds">For a number of seconds</option>
-              <option value="narration">Until the Narration ends</option>
-            </select>
-          </label>
-          {!narration && (
+        <>
+          <div className="selector-row">
+            <label className="field">
+              <span>Pause</span>
+              <select
+                className="select"
+                value={narration ? 'narration' : 'seconds'}
+                disabled={locked}
+                onChange={(e) =>
+                  onChange(
+                    e.target.value === 'narration'
+                      ? { action: 'wait', until: 'narration' }
+                      : { action: 'wait', seconds: 1 },
+                  )
+                }
+              >
+                <option value="seconds">For a number of seconds</option>
+                <option value="narration">Until the Narration ends</option>
+              </select>
+            </label>
+            {!narration && (
+              <NumberField
+                label="Seconds"
+                value={a.seconds}
+                min={0}
+                step={0.5}
+                disabled={locked}
+                onChange={(seconds) => onChange({ action: 'wait', seconds, ...(a.cut && { cut: true }) })}
+              />
+            )}
+          </div>
+          {!narration && <CutField cut={a.cut} locked={locked} onChange={(cut) => onChange({ ...a, cut })} />}
+        </>
+      );
+    }
+    case 'waitUntil': {
+      const needsValue = a.until !== 'network-idle';
+      const valueLabel = a.until === 'text' ? 'Text' : a.until === 'url' ? 'URL part' : 'Selector';
+      return (
+        <>
+          <div className="selector-row">
+            <label className="field">
+              <span>Until</span>
+              <select
+                className="select"
+                value={a.until}
+                disabled={locked}
+                onChange={(e) => {
+                  const until = e.target.value as WaitCondition;
+                  const { value: _, ...rest } = a;
+                  onChange(until === 'network-idle' ? { ...rest, until } : { ...a, until, value: a.value ?? '' });
+                }}
+              >
+                {(Object.keys(WAIT_CONDITION_LABEL) as WaitCondition[]).map((c) => (
+                  <option key={c} value={c}>{WAIT_CONDITION_LABEL[c]}</option>
+                ))}
+              </select>
+            </label>
             <NumberField
-              label="Seconds"
-              value={a.seconds}
-              min={0}
-              step={0.5}
+              label="Give up after (s)"
+              value={a.timeout}
+              min={1}
+              step={5}
               disabled={locked}
-              onChange={(seconds) => onChange({ action: 'wait', seconds })}
+              onChange={(timeout) => onChange({ ...a, timeout })}
+            />
+          </div>
+          {needsValue && (
+            <TextField
+              label={valueLabel}
+              mono={a.until !== 'text'}
+              value={a.value ?? ''}
+              placeholder={a.until === 'text' ? 'Report ready' : a.until === 'url' ? '/reports/' : '[data-testid=results]'}
+              disabled={locked}
+              onChange={(value) => onChange({ ...a, value })}
             />
           )}
-        </div>
+          <CutField cut={a.cut} locked={locked} onChange={(cut) => onChange({ ...a, cut })} />
+        </>
       );
     }
   }
+}
+
+/** Whether a wait is left out of the video: the Target App keeps working, the viewer sees it jump ahead. */
+function CutField({ cut, locked, onChange }: { cut: boolean | undefined; locked: boolean; onChange: (cut: boolean | undefined) => void }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={cut === true} disabled={locked} onChange={(e) => onChange(e.target.checked || undefined)} />
+      Cut the wait from the video
+    </label>
+  );
 }
 
 /** The element's Fingerprint, shown so the user can tell which element the selector means. */

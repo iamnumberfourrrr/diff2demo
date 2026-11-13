@@ -3,7 +3,7 @@ import type { Action, Plan, Step } from './plan/types.ts';
 import { asObject, extractJson, validatePlan } from './plan/validate.ts';
 import type { Planner } from './planner/types.ts';
 import type { Change } from './change.ts';
-import type { Failure, Repairer } from './rehearse.ts';
+import type { Failure, Repairer } from './takes.ts';
 
 const ACTIONS_SPEC = `Actions (each Step's "actions" run in order while its narration plays):
   {"action":"goto","path":"/route"}                         navigate (relative to the base URL)
@@ -16,6 +16,9 @@ const ACTIONS_SPEC = `Actions (each Step's "actions" run in order while its narr
   {"action":"highlight","selector":S}                       point at an element without changing it
   {"action":"drag","selector":S,"to":S2}                    drag S onto S2
   {"action":"wait","seconds":n} | {"action":"wait","until":"narration"}   pause; "until narration" holds the next action until the narration ends
+  {"action":"waitUntil","until":"visible"|"hidden"|"text"|"url"|"network-idle","value":S|"text"|"url part","timeout":s?,"cut":true}
+                                                            wait for slow work (search results, a report, an upload); "cut":true leaves the waiting out of the video
+  Add "cut":true to a {"action":"wait","seconds":n} the viewer should not sit through.
 Optional on element actions: "at":[fx,fy] (point within the element, fractions), "waitFor":S (selector that must appear afterwards).
 Selectors S: CSS, text=Visible text, role=button[name="Export"], [data-testid=...]; "iframe-css >>> inner" enters an iframe.
 Prefer data-testid, id, role+name, aria-label; verify every selector against the NEW source code.`;
@@ -76,7 +79,7 @@ export function plannerRepairer(planner: Planner, repo: string, baseUrl: string,
   return {
     async repair(plan: Plan, f: Failure): Promise<Step | Action[]> {
       const what = f.step < 0 ? 'the Setup' : `Step ${f.step + 1} (steps[${f.step}])`;
-      const prompt = `A Rehearsal of this Plan failed in ${what}, action ${f.action + 1}.
+      const prompt = `Filming this Plan failed in ${what}, action ${f.action + 1}.
 Error: ${f.error}
 Page URL at the failure: ${f.url}
 The Target App runs at ${baseUrl}. The repository is your working directory; read the source if the page alone does not explain it.

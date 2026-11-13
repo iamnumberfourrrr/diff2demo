@@ -4,11 +4,12 @@ Turn a Change into a narrated Demo: a screen-recorded walkthrough of a new UI fe
 
 ```mermaid
 flowchart LR
-  C[Change: git range] --> P[Planner] --> Plan
-  Plan --> R{Rehearsal}
-  R -- failed Action --> F[Fingerprint match] --> R
-  R -- still failing --> Rep[Repair by the planner] --> R
-  R -- passed --> V[Narration] --> Rec[Recording] --> D[Demo · SRT · Preview · Guide]
+  C[Change: git range or commits] --> P[Planner] --> Plan --> V[Narration]
+  V --> T{Film Step N}
+  T -- Setup and Steps before N replayed unfilmed --> T
+  T -- failed Action --> F[Fingerprint match or Repair] --> T
+  T -- every Action worked --> K[Take]
+  K --> J[Join the Takes] --> D[Demo · SRT · Preview · Guide]
 ```
 
 Vocabulary: [GLOSSARY.md](GLOSSARY.md). Direction: [docs/ROADMAP.md](docs/ROADMAP.md). Decisions: [docs/adr](docs/adr).
@@ -35,18 +36,20 @@ diff2demo --range main...HEAD --out demos/export.mp4
 The default command is `render`:
 
 1. Plans from the Change.
-2. Starts the Target App, or reuses one already answering at `url`.
-3. Rehearses, with Fingerprint matching and Repair.
-4. Narrates, records, and writes the outputs.
+2. Narrates every Step.
+3. Starts the Target App, or reuses one already answering at `url`.
+4. Films each Step without a current Take into its own **Take**. The Steps before it are replayed unfilmed; a failing Step is matched by Fingerprint or Repaired, then filmed again.
+5. Joins the Takes and writes the outputs.
+
+Takes are kept in `<out>.takes/`. The next `render --plan` films only the Steps that changed; `--retake 2,5` films those Steps again anyway.
 
 | Command | |
 |---|---|
 | `diff2demo plan --range …` | write `<out>.plan.json` only |
-| `diff2demo rehearse --plan f.plan.json` | Rehearse (and Repair) only |
-| `diff2demo render --plan f.plan.json` | render an existing Plan; no planning |
+| `diff2demo render --plan f.plan.json [--retake 2,5]` | film the Steps without a current Take, then write the Demo; no planning |
 | `diff2demo auth login <profile>` | sign in once in a visible browser; reuse with `--profile <profile>` |
 
-Typical loop: `plan`, edit the JSON, `render --plan`.
+Typical loop: `plan`, edit the JSON, `render --plan`, edit a Step, `render --plan` again (only that Step is filmed).
 
 ### Outputs (next to `--out`)
 
@@ -56,10 +59,11 @@ Typical loop: `plan`, edit the JSON, `render --plan`.
 | `x.srt` | captions |
 | `x.preview.gif` | Preview: the opening moments of every Step, ≤ 12 s, plays inline in a PR |
 | `x.guide.md` + `x.guide/` | Guide: one screenshot per Step, Narration as text |
-| `x.report.md` | Rehearsal report: per-Step results, Fingerprint fixes, Repairs |
+| `x.report.md` | report of the last filming run: Steps filmed, Fingerprint fixes, Repairs, the failure |
 | `x.plan.json` | the Plan, updated with Fingerprints and Repairs |
+| `x.takes/` | one Take per Step (video + Guide shot), reused by the next render |
 
-If any Step still fails after Repair, nothing is filmed and the command exits with code 3 ([ADR 0005](docs/adr/0005-rehearsal-gates-recording.md)).
+If a Step still fails after Repair, it gets no Take, no Demo is written, and the command exits with code 3 ([ADR 0008](docs/adr/0008-steps-filmed-one-take-each.md)). The Takes filmed before it are kept.
 
 ## Studio
 
@@ -69,15 +73,21 @@ cd ~/code/my-app && diff2demo studio      # or: diff2demo studio ~/code/app-a ~/
 
 A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to this machine only and has no account or cloud.
 
-- **Projects:** register repositories, edit their config (or *Detect* it), pick a Change, and plan a Demo from it. Optionally give the planner a Hint.
+- **Projects:** register repositories, edit their config (or *Detect* it), and plan a Demo from a Change. Optionally give the planner a Hint.
+  - A Change is one commit or several: tick the commits (shift-click selects a run) and plan one Demo from them all.
+  - The branch control on each Project switches branches (local, or a remote one as a new tracking branch), fetches and pulls (fast-forward only). It is disabled while a job runs for that Project. After a switch or pull, the Target App the Studio started is stopped, so the next job starts it from the new code.
+  - Project cards collapse to their header.
 - **Demo workspace:** the Plan as a storyboard, one frame per Step with its Guide shot and Narration.
+  - A sidebar lists every Project and its Demos. Open several Demos as tabs.
   - Edit Narration, Actions, Steps and Setup; every edit autosaves and is validated.
   - **Pick element**: the Studio drives the Target App, unfilmed, to just before that Action. Click the element on the live frame to set its selector and Fingerprint.
   - Preview each Step's voice.
-- **Rehearse:** runs live with per-Step marks. A failing Step stops the run with a proposed **Repair** to accept or reject; nothing is applied without you.
-- **Render** films the Demo after a passing Rehearsal.
-- **Re-record this Step** films only that Step again and splices it in; the other Steps stay frame for frame. It applies when only that Step changed since the Recording. Rewording Narration keeps the Demo rendered, so a reworded Step can be re-recorded alone.
-- **Jobs:** planning, Rehearsal, rendering and re-recording run one at a time in a queue you can watch and cancel.
+- **Film:** each Step is filmed into its own Take, which you can play in the Step's inspector.
+  - *Film this Step*, *From here to the end*, or *Film N Steps* (every Step without a current Take). The Steps before are replayed unfilmed, with live per-Step marks.
+  - A failing Step is never filmed. It stops the run with a proposed **Repair** to accept or reject; nothing is applied without you.
+  - Editing a Step or its Narration marks its Take *Changed*. Editing an earlier Step only notes that the Take may not follow on smoothly.
+- **Render** joins the Takes with their Narration once every Step has a current one. Nothing is filmed again.
+- **Jobs:** planning, filming, rendering and voice work run one at a time in a queue you can watch and cancel.
 - **Auth Profiles:** sign in once in a visible browser and save the session.
 
 Demos live in your user directory (`~/.config/diff2demo/studio/`, or `$DIFF2DEMO_HOME/studio`), never in the repo.
@@ -108,7 +118,7 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`browser.source`**:
   - `launch` (default): a clean headless Chromium.
   - `attach`: a background tab in a running Chrome, using that browser's signed-in session. Only diff2demo's own tab is touched, and ending the session disconnects without closing the browser.
-    - **Your own Chrome** (`endpoint` empty or `"auto"`, the default): in Chrome 144 or later, open `chrome://inspect/#remote-debugging` and turn remote debugging on. diff2demo finds the address Chrome writes, `DevToolsActivePort` in your Chrome profile folder, and Chrome asks you to **Allow** each connection; a Rehearsal and a Recording are two connections.
+    - **Your own Chrome** (`endpoint` empty or `"auto"`, the default): in Chrome 144 or later, open `chrome://inspect/#remote-debugging` and turn remote debugging on. diff2demo finds the address Chrome writes, `DevToolsActivePort` in your Chrome profile folder, and Chrome asks you to **Allow** each connection; every filming run is one connection.
     - **A separate debugging Chrome** (`endpoint: "http://127.0.0.1:9222"`), when you'd rather not be prompted. Since Chrome 136 this needs its own profile; sign in to your app there once:
 
       ```bash
@@ -154,13 +164,16 @@ A Step is one Narration line plus the Actions performed while it is spoken. It l
 | `press` | `key`, optional `selector` |
 | `scroll` | optional `selector`, `by` |
 | `drag` | `selector`, `to` |
-| `wait` | `seconds`, or `until: "narration"` |
+| `wait` | `seconds`, or `until: "narration"`; `cut: true` leaves the seconds out of the video |
+| `waitUntil` | `until`: `visible` / `hidden` (`value`: selector), `text` (`value`: text on the page), `url` (`value`: part of the URL), `network-idle`; optional `timeout` (s, default 30), `cut` |
 
 Any element Action also takes `at: [fx, fy]` (the point within the element) and `waitFor` (a selector that must appear afterwards).
 
+A **cut** wait keeps the Target App working while filming pauses: the viewer sees the page jump straight to the result. Use it for slow searches, reports and uploads, e.g. `{ "action": "waitUntil", "until": "text", "value": "Report ready", "cut": true }`. The Narration keeps playing over the frames after the cut.
+
 Selectors are CSS, `text=…`, `role=button[name="Export"]`, or any Playwright selector. `frame >>> inner` enters an iframe.
 
-Rehearsal stores a `fingerprint` on each element Action. When a selector stops matching, the Fingerprint finds the element again before the planner is asked.
+Filming stores a `fingerprint` on each element Action. When a selector stops matching, the Fingerprint finds the element again before the planner is asked.
 
 Examples:
 

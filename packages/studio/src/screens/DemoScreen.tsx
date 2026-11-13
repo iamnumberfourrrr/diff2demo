@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Film, MoreHorizontal, Play, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Clapperboard, Film, MoreHorizontal, Trash2, X } from 'lucide-react';
 import type { AuthProfileInfo, DemoDetail, Job } from '../../shared/api.ts';
 import { usePlanEditor } from '../api/planEditor.ts';
 import { api, errorText } from '../api/client.ts';
@@ -12,7 +12,7 @@ import { RepairCard } from '../components/RepairCard.tsx';
 import { StatusDot } from '../components/Marks.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { DEMO_STATE_LABEL, isActive, isLockedState, seconds, stateTone } from '../lib/format.ts';
-import { activeFailure, stepStatus } from '../lib/rehearsal.ts';
+import { activeFailure, frameState, unfilmed } from '../lib/run.ts';
 
 interface PickTarget {
   step: number;
@@ -44,8 +44,8 @@ function DemoView({ demo }: { demo: DemoDetail }) {
   const { plan, status, failure, edit } = usePlanEditor(demo);
   const { jobs } = useJobs();
   const { project } = useProject(demo.projectId);
-  const failureNow = activeFailure(demo.rehearsal);
-  const failedStep = failureNow?.step ?? demo.rehearsal?.proposal?.step;
+  const failureNow = activeFailure(demo.run);
+  const failedStep = failureNow?.step ?? demo.run?.proposal?.step;
   const [step, setStep] = useState(
     () => failedStep ?? (demo.plan.steps.length > 0 ? 0 : -1),
   );
@@ -74,10 +74,13 @@ function DemoView({ demo }: { demo: DemoDetail }) {
         ? 'Save the Plan first.'
         : undefined;
 
-  const statuses = steps.map((_, i) => stepStatus(demo.rehearsal, i));
-  const passed = statuses.filter((s) => s === 'passed' || s === 'repaired').length;
-  const failed = statuses.filter((s) => s === 'failed').length;
-  const notReached = statuses.filter((s) => s === 'not-reached').length;
+  // Saved Takes, not the live run: what Render would join right now.
+  const takeStates = demo.plan.steps.map((_, i) => frameState(demo, i, false));
+  const filmed = takeStates.filter((s) => s === 'fresh' || s === 'drifted').length;
+  const changed = takeStates.filter((s) => s === 'stale').length;
+  const notFilmed = takeStates.length - filmed - changed;
+  const toFilm = unfilmed(demo);
+  const recording = job?.kind === 'record';
   const durations = steps.map((_, i) => demo.timeline?.[i]?.duration ?? demo.media.clips[i]?.duration);
   const total = durations.every((d) => d !== undefined) ? durations.reduce<number>((sum, d) => sum + (d ?? 0), 0) : undefined;
   const planner = demo.settings.planner?.provider;
@@ -88,7 +91,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const canRender = demo.state === 'rehearsed' || demo.state === 'rendered';
+  const canRender = demo.state === 'recorded' || demo.state === 'rendered';
   const projectProfile = project?.config?.authProfile;
   // "" selects the project default. The effective profile equals the project's when the Demo sets none.
   const profileValue = demo.settings.authProfile === undefined || demo.settings.authProfile === projectProfile
@@ -112,7 +115,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
   }
 
   useEffect(() => {
-    // Once, on mount: a failed Rehearsal opens with its failed sheet in view. Guide shots that finish
+    // Once, on mount: a Step that could not be filmed opens with its sheet in view. Guide shots that finish
     // loading afterwards grow the sheets, so reveal again when the last one settles.
     if (failedStep === undefined) return;
     revealSheet(failedStep);
@@ -212,7 +215,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
       {demo.change && (
         <>
           <span className="crumb-sep" aria-hidden="true">/</span>
-          <code className="sha-chip">{demo.change.sha.slice(0, 7)}</code>
+          <code className="sha-chip">{demo.change.shas.length === 1 ? demo.change.shas[0]?.slice(0, 7) : `${demo.change.shas.length} commits`}</code>
           <span className="crumb-subject">{demo.change.subject}</span>
         </>
       )}
@@ -221,14 +224,24 @@ function DemoView({ demo }: { demo: DemoDetail }) {
 
   const actions = (
     <>
-      {!canRender && <span className="render-note">Render waits for a passing Rehearsal.</span>}
+      {!canRender && steps.length > 0 && (
+        <span className="render-note">
+          {toFilm.length === 1 ? '1 Step' : `${toFilm.length} Steps`} still to film before Render.
+        </span>
+      )}
       <button
         type="button"
         className="btn"
         disabled={locked || unsaved || steps.length === 0}
-        onClick={() => void run(() => api.rehearse(demo.id))}
+        title={toFilm.length ? 'Films every Step without a current Take; the others are replayed unfilmed' : 'Films every Step again'}
+        onClick={() => void run(() => api.record(demo.id, toFilm.length ? undefined : steps.map((_, i) => i)))}
       >
-        <Play size={16} strokeWidth={1.75} aria-hidden="true" /> Rehearse
+        <Clapperboard size={16} strokeWidth={1.75} aria-hidden="true" />
+        {toFilm.length === 0
+          ? 'Film every Step again'
+          : toFilm.length === steps.length
+            ? 'Film every Step'
+            : `Film ${toFilm.length} ${toFilm.length === 1 ? 'Step' : 'Steps'}`}
       </button>
       <button
         type="button"
@@ -257,21 +270,21 @@ function DemoView({ demo }: { demo: DemoDetail }) {
               </h1>
               {meta && <p className="demo-meta">{meta}</p>}
             </div>
-            {demo.rehearsal && (
-              <p className="tally" aria-label="Rehearsal result">
-                <span className="tally-passed"><StatusDot filled />{passed} passed</span>
-                <span className="tally-failed"><StatusDot filled />{failed} failed</span>
-                <span className="tally-idle"><StatusDot />{notReached} not reached</span>
+            {steps.length > 0 && (
+              <p className="tally" aria-label="Takes">
+                <span className="tally-passed"><StatusDot filled />{filmed} filmed</span>
+                {changed > 0 && <span className="tally-changed"><StatusDot filled />{changed} changed</span>}
+                <span className="tally-idle"><StatusDot />{notFilmed} not filmed</span>
               </p>
             )}
           </header>
 
           {failedStep !== undefined && (
             <div className="banner failure" role="alert">
-              <strong>{failureWhere} failed Rehearsal.</strong>
+              <strong>{failureWhere} could not be filmed.</strong>
               {failureNow ? <code className="failure-error">{failureNow.error}</code> : <span />}
               <button type="button" className="btn" onClick={reviewRepair}>
-                Review Repair
+                {demo.run?.proposal ? 'Review Repair' : `Show ${failureWhere}`}
               </button>
             </div>
           )}
@@ -313,7 +326,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
             </div>
           )}
 
-          <FrameGrid demo={viewDemo} selected={current} rehearsing={job?.kind === 'rehearse'} onSelect={selectStep} />
+          <FrameGrid demo={viewDemo} selected={current} recording={recording} onSelect={selectStep} />
         </div>
 
         <aside className="demo-side" aria-label="Demo details">
@@ -403,7 +416,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
 
           {tab === 'plan' ? (
             <div className="side-body">
-              {demo.state === 'needs-repair-decision' && demo.rehearsal?.proposal && (
+              {demo.state === 'needs-repair-decision' && demo.run?.proposal && (
                 <RepairCard demo={demo} busy={deciding} onDecide={(accept) => void decide(accept)} />
               )}
               <Inspector
@@ -414,7 +427,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
                 failedAction={failureNow?.step === current ? failureNow.action : undefined}
                 locked={locked}
                 unsaved={unsaved}
-                rehearsing={job?.kind === 'rehearse'}
+                recording={recording}
                 pickBlocked={pickBlocked}
                 edit={edit}
                 onSelectAction={setAction}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type {
   AuthProfileInfo,
   ChangeInfo,
@@ -11,114 +11,189 @@ import type {
 import { api, errorText, failureOf, type Failure } from '../api/client.ts';
 import { dropProject, useDemo, useProject } from '../api/store.ts';
 import { ago, DEMO_STATE_LABEL, seconds, stateTone } from '../lib/format.ts';
-import { stepStatus } from '../lib/rehearsal.ts';
 import { demoHref } from '../router.ts';
 import { ConfigEditor } from './ConfigEditor.tsx';
+import { GitControls } from './GitControls.tsx';
+import { useStoredFlag } from '../lib/stored.ts';
 
 export function ProjectCard({ project, profiles }: { project: ProjectSummary; profiles: AuthProfileInfo[] }) {
   const { project: detail, error: detailError } = useProject(project.id);
   const needsConfig = project.config === null || project.configError !== undefined;
-
-  return (
-    <article className="project" aria-labelledby={`project-${project.id}`}>
-      <header className="project-head">
-        <div>
-          <h2 id={`project-${project.id}`}>{project.name}</h2>
-          <p className="mono path">{project.path}</p>
-        </div>
-        <RemoveProject project={project} />
-      </header>
-
-      {project.configError && (
-        <div className="banner" role="alert">
-          <div>
-            <strong>This project's config cannot be read.</strong>
-            <span>{project.configError}</span>
-          </div>
-        </div>
-      )}
-
-      <details className="section" open={needsConfig}>
-        <summary>
-          <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
-          Configuration
-          <span className="muted">{project.config ? 'Saved' : 'Not set up yet'}</span>
-        </summary>
-        <ConfigEditor pid={project.id} config={project.config} profiles={profiles} />
-      </details>
-
-      <section className="section" aria-labelledby={`changes-${project.id}`}>
-        <h3 id={`changes-${project.id}`}>Changes</h3>
-        {detailError && <div className="empty error" role="alert">{detailError}</div>}
-        {!detail && !detailError && <div className="skeleton" aria-label="Loading changes" />}
-        {detail && !detail.isGit && (
-          <p className="muted">Not a git repository, so there are no changes to plan Demos from.</p>
-        )}
-        {detail && detail.isGit && detail.changes.length === 0 && <p className="muted">No recent commits.</p>}
-        {detail && detail.isGit && detail.changes.length > 0 && (
-          <ul className="changes">
-            {detail.changes.map((c) => (
-              <ChangeRow
-                key={c.sha}
-                pid={project.id}
-                change={c}
-                canPlan={project.config !== null}
-                demos={project.demos.filter((d) => d.change !== undefined && c.sha.startsWith(d.change.sha))}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="section" aria-labelledby={`demos-${project.id}`}>
-        <h3 id={`demos-${project.id}`}>Demos</h3>
-        {project.demos.length === 0 && <p className="muted">No Demos for this project yet.</p>}
-        {project.demos.length > 0 && (
-          <ul className="demo-list">
-            {project.demos.map((d) => (
-              <DemoRow key={d.id} demo={d} />
-            ))}
-          </ul>
-        )}
-      </section>
-    </article>
-  );
-}
-
-function ChangeRow({
-  pid,
-  change,
-  canPlan,
-  demos,
-}: {
-  pid: ProjectId;
-  change: ChangeInfo;
-  canPlan: boolean;
-  demos: DemoSummary[];
-}) {
+  const [open, setOpen] = useStoredFlag(`diff2demo.project.${project.id}.expanded`, () => true);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<number | null>(null);
   const [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const added = change.files.reduce((n, f) => n + f.added, 0);
-  const removed = change.files.reduce((n, f) => n + f.removed, 0);
-  const latest = [...demos].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
-  const tone = latest ? stateTone(latest.state) : undefined;
+  const canPlan = project.config !== null;
+  const bodyId = `project-body-${project.id}`;
+  const count = picked.length;
+
+  function pick(index: number, shift: boolean) {
+    const changes = detail?.changes ?? [];
+    const sha = changes[index]?.sha;
+    if (sha === undefined) return;
+    if (shift && anchor !== null) {
+      const range = changes.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map((c) => c.sha);
+      setPicked((p) => [...new Set([...p, ...range])]);
+      return;
+    }
+    setPicked((p) => (p.includes(sha) ? p.filter((s) => s !== sha) : [...p, sha]));
+    setAnchor(index);
+  }
 
   async function plan() {
     setBusy(true);
     setFailure(null);
     try {
-      const demo = await api.planDemo(pid, change.sha, hint.trim() === '' ? undefined : hint.trim());
+      const demo = await api.planDemo(project.id, picked, hint.trim() === '' ? undefined : hint.trim());
+      setPicked([]);
+      setAnchor(null);
       location.hash = demoHref(demo.id);
     } catch (e) {
       setFailure(failureOf(e));
+    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <li className="change">
+    <article className="project" aria-labelledby={`project-${project.id}`}>
+      <header className="project-head">
+        <button
+          type="button"
+          className="project-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight className={open ? 'chev open' : 'chev'} size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span className="sr-only">{open ? 'Collapse' : 'Expand'} {project.name}</span>
+        </button>
+        <div>
+          <h2 id={`project-${project.id}`}>{project.name}</h2>
+          <p className="mono path">{project.path}</p>
+        </div>
+        {detail?.git && <GitControls pid={project.id} git={detail.git} />}
+        <RemoveProject project={project} />
+      </header>
+
+      <div id={bodyId} hidden={!open}>
+        {project.configError && (
+          <div className="banner" role="alert">
+            <div>
+              <strong>This project's config cannot be read.</strong>
+              <span>{project.configError}</span>
+            </div>
+          </div>
+        )}
+
+        <details className="section" open={needsConfig}>
+          <summary>
+            <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            Configuration
+            <span className="muted">{project.config ? 'Saved' : 'Not set up yet'}</span>
+          </summary>
+          <ConfigEditor pid={project.id} config={project.config} profiles={profiles} />
+        </details>
+
+        <section className="section" aria-labelledby={`changes-${project.id}`}>
+          <h3 id={`changes-${project.id}`}>Changes</h3>
+          {detailError && <div className="empty error" role="alert">{detailError}</div>}
+          {!detail && !detailError && <div className="skeleton" aria-label="Loading changes" />}
+          {detail && !detail.isGit && (
+            <p className="muted">Not a git repository, so there are no changes to plan Demos from.</p>
+          )}
+          {detail && detail.isGit && detail.changes.length === 0 && <p className="muted">No recent commits.</p>}
+          {detail && detail.isGit && detail.changes.length > 0 && (
+            <>
+              <div className="change-plan">
+                <label className="field grow">
+                  <span className="sr-only">Hint for the planner</span>
+                  <input
+                    className="input"
+                    value={hint}
+                    placeholder="Hint for the planner (optional)"
+                    onChange={(e) => setHint(e.target.value)}
+                  />
+                </label>
+                <button type="button" className="btn" onClick={plan} disabled={busy || !canPlan || count === 0}>
+                  <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+                  {busy ? 'Planning…' : count === 0 ? 'Plan Demo' : `Plan Demo from ${count} ${count === 1 ? 'commit' : 'commits'}`}
+                </button>
+              </div>
+              {!canPlan && <p className="muted meta">Save the config to plan Demos.</p>}
+              {failure && (
+                <div className="empty error" role="alert">
+                  {failure.message}
+                  {failure.details.map((d) => (
+                    <div key={d}>{d}</div>
+                  ))}
+                </div>
+              )}
+              <ul className="changes">
+                {detail.changes.map((c, i) => (
+                  <ChangeRow
+                    key={c.sha}
+                    change={c}
+                    selected={picked.includes(c.sha)}
+                    onPick={(shift) => pick(i, shift)}
+                    demos={project.demos.filter((d) => d.change !== undefined && d.change.shas.some((s) => c.sha.startsWith(s)))}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <section className="section" aria-labelledby={`demos-${project.id}`}>
+          <h3 id={`demos-${project.id}`}>Demos</h3>
+          {project.demos.length === 0 && <p className="muted">No Demos for this project yet.</p>}
+          {project.demos.length > 0 && (
+            <ul className="demo-list">
+              {project.demos.map((d) => (
+                <DemoRow key={d.id} demo={d} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </article>
+  );
+}
+
+/** One commit of the Changes list. Shift-click on the pick control selects a range from the last pick. */
+function ChangeRow({
+  change,
+  selected,
+  onPick,
+  demos,
+}: {
+  change: ChangeInfo;
+  selected: boolean;
+  onPick: (shift: boolean) => void;
+  demos: DemoSummary[];
+}) {
+  const added = change.files.reduce((n, f) => n + f.added, 0);
+  const removed = change.files.reduce((n, f) => n + f.removed, 0);
+  const latest = [...demos].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
+  const tone = latest ? stateTone(latest.state) : undefined;
+
+  return (
+    <li className={selected ? 'change selected' : 'change'}>
       <div className="change-head">
+        <button
+          type="button"
+          className="change-pick"
+          aria-pressed={selected}
+          aria-label={`Select commit ${change.subject}`}
+          onMouseDown={(e) => {
+            if (e.shiftKey) e.preventDefault();
+          }}
+          onClick={(e) => onPick(e.shiftKey)}
+        >
+          {selected ? <Check size={14} strokeWidth={2.25} aria-hidden="true" /> : null}
+        </button>
         <code className="sha-chip">{change.sha.slice(0, 7)}</code>
         <span className="subject">{change.subject}</span>
         {latest && <span className={`badge ${tone ?? ''}`}>{DEMO_STATE_LABEL[latest.state]}</span>}
@@ -155,30 +230,6 @@ function ChangeRow({
           <DemoFilmstrip demoId={latest.id} />
         </div>
       )}
-      <div className="change-plan">
-        <label className="field grow">
-          <span className="sr-only">Hint for {change.subject}</span>
-          <input
-            className="input"
-            value={hint}
-            placeholder="Hint for the planner (optional)"
-            onChange={(e) => setHint(e.target.value)}
-          />
-        </label>
-        <button type="button" className="btn" onClick={plan} disabled={busy || !canPlan}>
-          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-          {busy ? 'Planning…' : 'Plan Demo'}
-        </button>
-      </div>
-      {!canPlan && <p className="muted meta">Save the config to plan Demos.</p>}
-      {failure && (
-        <div className="empty error" role="alert">
-          {failure.message}
-          {failure.details.map((d) => (
-            <div key={d}>{d}</div>
-          ))}
-        </div>
-      )}
     </li>
   );
 }
@@ -191,7 +242,7 @@ function DemoFilmstrip({ demoId }: { demoId: DemoId }) {
   const frames = demo.plan.steps.map((_, i) => ({
     shot: demo.media.shots[i] ?? null,
     duration: demo.timeline?.[i]?.duration ?? demo.media.clips[i]?.duration,
-    failed: stepStatus(demo.rehearsal, i) === 'failed',
+    failed: demo.run?.steps[i] === 'failed',
   }));
   if (!frames.some((f) => f.shot)) return null;
   return (

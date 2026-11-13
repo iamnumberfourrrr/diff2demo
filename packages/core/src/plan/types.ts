@@ -5,7 +5,7 @@ export type Point = [number, number];
 
 export interface Box { x: number; y: number; width: number; height: number }
 
-/** Identifying traits of an element observed during Rehearsal. */
+/** Identifying traits of an element observed while recording. */
 export interface Fingerprint {
   role?: string;
   name?: string;
@@ -37,13 +37,26 @@ export type Action =
   | ({ action: 'press'; key: string } & Partial<Targeted>)
   | ({ action: 'scroll'; by?: number } & Partial<Targeted>)
   | ({ action: 'drag'; to: string; toFingerprint?: Fingerprint; toAt?: Point } & Targeted)
-  /** Pause: a fixed number of seconds, or until the Step's Narration has finished. */
-  | { action: 'wait'; seconds?: number; until?: 'narration' };
+  /**
+   * Pause: a fixed number of seconds, or until the Step's Narration has finished.
+   * `cut`: the paused time is left out of the video (the Target App keeps working; the viewer sees a jump).
+   */
+  | { action: 'wait'; seconds?: number; until?: 'narration'; cut?: boolean }
+  /** Wait until the page reaches a state; `cut` leaves the waiting out of the video. */
+  | { action: 'waitUntil'; until: WaitCondition; value?: string; timeout?: number; cut?: boolean };
+
+/**
+ * visible / hidden: `value` is a selector; text: `value` appears on the page; url: the URL contains `value`;
+ * network-idle: no requests in flight (no `value`).
+ */
+export type WaitCondition = 'visible' | 'hidden' | 'text' | 'url' | 'network-idle';
+
+export const WAIT_CONDITIONS: readonly WaitCondition[] = ['visible', 'hidden', 'text', 'url', 'network-idle'];
 
 export type ActionName = Action['action'];
 
 export const ACTION_NAMES: readonly ActionName[] = [
-  'goto', 'click', 'hover', 'highlight', 'fill', 'select', 'press', 'scroll', 'drag', 'wait',
+  'goto', 'click', 'hover', 'highlight', 'fill', 'select', 'press', 'scroll', 'drag', 'wait', 'waitUntil',
 ];
 
 export interface Step {

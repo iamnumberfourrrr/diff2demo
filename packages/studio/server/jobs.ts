@@ -1,4 +1,4 @@
-// One serial queue for heavy work (plan, rehearse, render, re-record) and the SSE bus that reports it.
+// One serial queue for heavy work (plan, record, render, voice) and the SSE bus that reports it.
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import type { DemoId, Job, JobKind, ProjectId, ServerEvent } from '../shared/api.ts';

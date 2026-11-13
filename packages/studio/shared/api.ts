@@ -1,8 +1,8 @@
 // The Studio's HTTP contract, shared by the server (packages/studio/server) and the UI (packages/studio/src).
 // Types only: safe to import from Node (type stripping) and from Vite.
-import type { Action, Box, Fingerprint, Plan, Step } from '../../core/src/plan/types.ts';
+import type { Action, Box, Fingerprint, Plan, Step, WaitCondition } from '../../core/src/plan/types.ts';
 
-export type { Action, Box, Fingerprint, Plan, Step };
+export type { Action, Box, Fingerprint, Plan, Step, WaitCondition };
 
 export type ProjectId = string;
 export type DemoId = string;
@@ -32,23 +32,44 @@ export interface ChangeInfo {
   files: { path: string; added: number; removed: number }[];
 }
 
+export interface GitBranch {
+  /** Local name ("main") or remote-tracking name ("origin/feature"). */
+  name: string;
+  remote: boolean;
+  current: boolean;
+}
+
+export interface GitState {
+  /** null when HEAD is detached. */
+  branch: string | null;
+  /** Short sha of HEAD. */
+  head: string;
+  /** Files with uncommitted changes (tracked or untracked). */
+  dirty: number;
+  /** The branch's upstream, e.g. "origin/main"; absent when it has none. */
+  upstream?: string;
+  ahead: number;
+  behind: number;
+  /** Local branches first, then remote-only ones (a remote branch with a local counterpart is not repeated). */
+  branches: GitBranch[];
+}
+
 export type DemoState =
   | 'planning'               // plan job running
-  | 'draft'                  // Plan exists; not rehearsed since the last edit
-  | 'rehearsing'
-  | 'needs-repair-decision'  // Rehearsal stopped on a failure; a Repair proposal awaits accept/reject
-  | 'rehearsal-failed'       // failed and nothing more to try (or Repair rejected)
-  | 'rehearsed'              // current Plan passed Rehearsal; Render allowed
+  | 'draft'                  // Plan exists; some Steps have no fresh Take yet
+  | 'recording'              // a record job is filming Steps
+  | 'needs-repair-decision'  // filming stopped on a failure; a Repair proposal awaits accept/reject
+  | 'recorded'               // every Step has a fresh Take; Render allowed
   | 'rendering'
-  | 'rendered'               // outputs exist for the current Plan
-  | 'error';                 // a job failed for a reason other than Rehearsal (see DemoDetail.error)
+  | 'rendered'               // outputs were made from the current Takes
+  | 'error';                 // a job failed (see DemoDetail.error)
 
 export interface DemoSummary {
   id: DemoId;
   projectId: ProjectId;
   title: string;
-  /** The Change it was planned from. */
-  change?: { sha: string; subject: string };
+  /** The Change it was planned from: one commit or a group (oldest first); `subject` names it. */
+  change?: { shas: string[]; subject: string };
   state: DemoState;
   /** ISO 8601. */
   updatedAt: string;
@@ -70,11 +91,14 @@ export interface ProjectSummary {
 }
 
 export interface ProjectDetail extends ProjectSummary {
-  /** Most recent first, at most 30. Empty when not a git repo. */
+  /** Recent commits of HEAD, most recent first (`?limit=`, default 30). Empty when not a git repo. */
   changes: ChangeInfo[];
+  /** null when not a git repo. */
+  git: GitState | null;
 }
 
-export type StepStatus = 'pending' | 'running' | 'passed' | 'failed' | 'not-reached' | 'repaired';
+/** What a recording run did with each Step: filmed it, replayed it unfilmed to get past it, or left it alone. */
+export type StepStatus = 'idle' | 'pending' | 'replaying' | 'replayed' | 'filming' | 'filmed' | 'failed' | 'not-reached';
 
 export interface RepairProposal {
   /** Step index, or -1 for Setup. */
@@ -85,24 +109,36 @@ export interface RepairProposal {
   by: string;
 }
 
-export interface RehearsalRoundView {
+/** The current (or last) recording run of a Demo. */
+export interface RecordRunView {
+  /** Steps this run films (0-based). */
+  targets: number[];
   steps: StepStatus[];
-  setup: 'passed' | 'failed' | 'pending';
+  setup: 'pending' | 'passed' | 'failed';
   failure?: { step: number; action: number; error: string; url: string };
   fingerprintFixes: string[];
-  repair?: { step: number; before: Step | Action[]; after: Step | Action[]; accepted: boolean };
-}
-
-export interface RehearsalView {
-  /** Live statuses of the current (or last) round. */
-  steps: StepStatus[];
-  setup: 'passed' | 'failed' | 'pending';
-  rounds: RehearsalRoundView[];
+  repairs: { step: number; before: Step | Action[]; after: Step | Action[]; accepted: boolean }[];
   /** Present while state is 'needs-repair-decision'. */
   proposal?: RepairProposal;
+  /** Set when the run ended. */
   passed?: boolean;
   /** ISO 8601 of the last update. */
   at: string;
+}
+
+/** One Step filmed on its own. */
+export interface TakeView {
+  /** The Take's video. */
+  url: string;
+  /** Seconds of video. */
+  length: number;
+  /** ISO 8601. */
+  recordedAt: string;
+  /** fresh: shows the Step as it is now; stale: the Step or its Narration changed since (film it again before Render). */
+  status: 'fresh' | 'stale';
+  reason?: string;
+  /** Fresh, but Setup or an earlier Step's Actions changed since: it may not follow on smoothly. Render is allowed. */
+  drifted?: boolean;
 }
 
 export interface ClipInfo {
@@ -122,10 +158,12 @@ export interface OutputFile {
 
 export interface DemoDetail extends DemoSummary {
   plan: Plan;
-  rehearsal?: RehearsalView;
+  run?: RecordRunView;
   media: {
-    /** Per Step: Guide screenshot from the latest Rehearsal that reached it (1280×720 CSS px of `viewport`), else null. */
+    /** Per Step: Guide screenshot from its Take (1280×720 CSS px of `viewport`), else null. */
     shots: (string | null)[];
+    /** Per Step: its latest Take, else null. */
+    takes: (TakeView | null)[];
     /** Per Step: latest synthesized Narration clip, else null. */
     clips: (ClipInfo | null)[];
   };
@@ -145,14 +183,14 @@ export interface DemoDetail extends DemoSummary {
   error?: string;
 }
 
-export type JobKind = 'plan' | 'rehearse' | 'render' | 'rerecord' | 'voice';
+export type JobKind = 'plan' | 'record' | 'render' | 'voice';
 
 export interface Job {
   id: JobId;
   kind: JobKind;
   projectId: ProjectId;
   demoId: DemoId;
-  /** Human label, e.g. "Render Task priorities" or "Re-record Step 5". */
+  /** Human label, e.g. "Render Task priorities" or "Record Step 5". */
   label: string;
   state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
   createdAt: string;
@@ -212,17 +250,19 @@ export interface ApiError { error: string; details?: string[] }
  *   DELETE /api/projects/:pid                         → {}                      unregister (files untouched)
  *   POST   /api/projects/:pid/detect                  → ProjectConfigDTO        what `init` would write (not written)
  *   PUT    /api/projects/:pid/config  ProjectConfigDTO → ProjectSummary         writes diff2demo.config.json
- *   POST   /api/projects/:pid/demos {sha, hint?}      → DemoSummary            create + enqueue a plan job (range sha~1..sha)
+ *   POST   /api/projects/:pid/demos {shas, hint?}     → DemoSummary            create + enqueue a plan job from one or more commits (one Change)
+ *   POST   /api/projects/:pid/git/switch {branch}     → ProjectDetail          local branch, or "origin/x" (creates a tracking branch); 409 while a job runs
+ *   POST   /api/projects/:pid/git/fetch               → ProjectDetail          git fetch --prune; 409 while a job runs
+ *   POST   /api/projects/:pid/git/pull                → ProjectDetail          git pull --ff-only; 409 while a job runs
  *
  *   GET    /api/demos/:did                            → DemoDetail
- *   PUT    /api/demos/:did/plan       Plan            → DemoDetail             validated (400 + details); edits reset state to 'draft'
+ *   PUT    /api/demos/:did/plan       Plan            → DemoDetail             validated (400 + details)
  *   DELETE /api/demos/:did                            → {}
- *   POST   /api/demos/:did/rehearse                   → Job
+ *   POST   /api/demos/:did/record     {steps?}        → Job                    film these Steps (0-based) into Takes; default: every Step without a fresh Take
  *   POST   /api/demos/:did/repair     {accept}        → DemoDetail             only in 'needs-repair-decision'
  *   POST   /api/demos/:did/voice/:step                → ClipInfo               synthesize that Step's current Narration (cached)
- *   POST   /api/demos/:did/render                     → Job                    requires 'rehearsed' (or 'rendered')
+ *   POST   /api/demos/:did/render                     → Job                    joins the Takes into the Demo; requires 'recorded' (or 'rendered')
  *   PUT    /api/demos/:did/auth-profile {name|null}   → DemoDetail             record as this Auth Profile (null: the project's)
- *   POST   /api/demos/:did/steps/:i/rerecord          → Job                    requires 'rendered'
  *
  *   POST   /api/demos/:did/picker {step, action, field?} → PickerFrame         drives the Target App (unfilmed) to the state just before that Action
  *   POST   /api/picker/:sid/pick      {x, y}          → PickerFrame            x/y in viewport CSS px; sets `candidate`

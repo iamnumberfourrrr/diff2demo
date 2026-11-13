@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { startLive, useConnection } from './api/store.ts';
+import { DemoTabs } from './components/DemoTabs.tsx';
+import { ProjectSidebar } from './components/ProjectSidebar.tsx';
+import { openDemo } from './lib/openDemos.ts';
 import { useRoute } from './router.ts';
 import { DemoScreen } from './screens/DemoScreen.tsx';
 import { ProjectsScreen } from './screens/ProjectsScreen.tsx';
@@ -8,6 +11,10 @@ export function App() {
   const route = useRoute();
   const connection = useConnection();
   useEffect(() => startLive(), []);
+  const demoId = route.name === 'demo' ? route.demoId : undefined;
+  useEffect(() => {
+    if (demoId !== undefined) openDemo(demoId);
+  }, [demoId]);
 
   return (
     <div className="app">
@@ -16,7 +23,13 @@ export function App() {
           Connection to the Studio server lost. Reconnecting…
         </div>
       )}
-      {route.name === 'demo' ? <DemoScreen key={route.demoId} demoId={route.demoId} /> : <ProjectsScreen />}
+      <div className="workspace">
+        <ProjectSidebar activeDemoId={demoId} />
+        <div className="workspace-main">
+          <DemoTabs activeId={demoId} />
+          {route.name === 'demo' ? <DemoScreen key={route.demoId} demoId={route.demoId} /> : <ProjectsScreen />}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { closeDemo } from '../lib/openDemos.ts';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { DemoDetail, DemoSummary, Job, ProjectDetail, ProjectSummary, ServerEvent } from '../../shared/api.ts';
 import { api, failureOf, type Failure } from './client.ts';
@@ -93,6 +94,7 @@ export function putDemo(demo: DemoDetail): void {
 export function dropDemo(did: string): void {
   const projects = store.projects?.map((p) => ({ ...p, demos: p.demos.filter((d) => d.id !== did) }));
   commit({ demos: without(store.demos, did), projects: projects ?? store.projects });
+  closeDemo(did);
 }
 
 export function putJob(job: Job): void {
@@ -117,10 +119,15 @@ export async function loadProjects(): Promise<void> {
 export async function loadProject(pid: string): Promise<void> {
   try {
     const detail = await api.project(pid);
-    commit({ projectDetails: new Map(store.projectDetails).set(pid, detail), projectErrors: without(store.projectErrors, pid) });
+    putProjectDetail(pid, detail);
   } catch (e) {
     commit({ projectErrors: new Map(store.projectErrors).set(pid, failureOf(e)) });
   }
+}
+
+/** Store a project's fresh detail, e.g. the answer to a git action. */
+export function putProjectDetail(pid: string, detail: ProjectDetail): void {
+  commit({ projectDetails: new Map(store.projectDetails).set(pid, detail), projectErrors: without(store.projectErrors, pid) });
 }
 
 async function loadJobs(): Promise<void> {

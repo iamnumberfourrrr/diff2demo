@@ -8,11 +8,19 @@ import { FFMPEG } from '../ffmpeg.ts';
 
 interface Frame { file: string; t: number }
 
+const wall = () => Date.now() / 1000;
+
 export class Screencast {
   readonly frames: Frame[] = [];
   readonly dir: string;
   readonly cdp: CDPSession;
   t0 = 0;
+  /** Seconds left out of the video by cuts so far. */
+  private cutTotal = 0;
+  /** Wall clock when the current cut began, or null while filming. */
+  private cutSince: number | null = null;
+  /** The newest frame painted during the current cut: what the screen shows when filming resumes. */
+  private held: Buffer | null = null;
 
   private constructor(cdp: CDPSession, dir: string) {
     this.cdp = cdp;
@@ -23,9 +31,9 @@ export class Screencast {
     mkdirSync(dir, { recursive: true });
     const sc = new Screencast(await page.context().newCDPSession(page), dir);
     sc.cdp.on('Page.screencastFrame', (f) => {
-      const file = path.join(dir, `f${String(sc.frames.length).padStart(5, '0')}.jpg`);
-      writeFileSync(file, Buffer.from(f.data, 'base64'));
-      sc.frames.push({ file, t: Date.now() / 1000 });
+      const data = Buffer.from(f.data, 'base64');
+      if (sc.cutSince !== null) sc.held = data;
+      else sc.push(data);
       sc.cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
     });
     await sc.cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
@@ -39,14 +47,41 @@ export class Screencast {
     return sc;
   }
 
-  /** Seconds since the first frame. */
-  now(): number { return Date.now() / 1000 - this.t0; }
+  private push(data: Buffer): void {
+    const file = path.join(this.dir, `f${String(this.frames.length).padStart(5, '0')}.jpg`);
+    writeFileSync(file, data);
+    this.frames.push({ file, t: wall() - this.cutTotal });
+  }
+
+  /** Seconds of video so far (cut time excluded). */
+  now(): number { return (this.cutSince ?? wall()) - this.cutTotal - this.t0; }
+
+  /** Leaves what follows out of the video until `resume`. */
+  cut(): void {
+    if (this.cutSince === null) this.cutSince = wall();
+  }
+
+  /** Films again; the video jumps straight to the current screen. */
+  resume(): void {
+    if (this.cutSince === null) return;
+    this.cutTotal += wall() - this.cutSince;
+    this.cutSince = null;
+    if (this.held) this.push(this.held);
+    this.held = null;
+  }
+
+  /** Stops capture and throws the frames away (a failed Step is never filmed). */
+  async discard(): Promise<void> {
+    await this.cdp.send('Page.stopScreencast').catch(() => {});
+    await this.cdp.detach().catch(() => {});
+    rmSync(this.dir, { recursive: true, force: true });
+  }
 
   /** Stops capture and encodes frames (each held until the next) into a silent H.264 MP4. */
   async stop(out: string, o: { width: number; height: number; outWidth: number }): Promise<void> {
     await this.cdp.send('Page.stopScreencast').catch(() => {});
     await this.cdp.detach().catch(() => {});
-    const end = Date.now() / 1000;
+    const end = (this.cutSince ?? wall()) - this.cutTotal;
     const list = path.join(this.dir, 'frames.ffconcat');
     const esc = (f: string) => `file '${f.replace(/'/g, "'\\''")}'`;
     const lines = ['ffconcat version 1.0'];

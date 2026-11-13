@@ -1,5 +1,5 @@
 // Element picker for the Studio: drives the Target App unfilmed to just before one Action, then turns a clicked point
-// into a selector that matches exactly one element, with the Fingerprint Rehearsal uses to find it again.
+// into a selector that matches exactly one element, with the Fingerprint filming uses to find it again.
 import type { ElementHandle, Frame, Page } from 'playwright';
 import { Actor } from './engine/actor.ts';
 import type { TargetField } from './engine/actor.ts';

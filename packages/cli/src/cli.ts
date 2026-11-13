@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import {
-  CONFIG_FILE, DEFAULT_VOICE, RehearsalFailed, configPath, detectProject, displayPath, loadConfig,
+  CONFIG_FILE, DEFAULT_VOICE, RecordingFailed, configPath, detectProject, displayPath, loadConfig,
   loginProfile, produce, writeConfig,
 } from '@diff2demo/core';
 import type { BrowserSourceId, PlannerProviderId, ProjectConfig, VoiceProviderId } from '@diff2demo/core';
@@ -15,9 +15,9 @@ import { startStudio } from '@diff2demo/studio/server';
 const HELP = `diff2demo: turn a Change into a narrated Demo.
 
 Usage
-  diff2demo [render] [--range main...HEAD | --plan file.plan.json] [--out demos/feature.mp4] [options]
+  diff2demo [render] [--range main...HEAD | --plan file.plan.json] [--out demos/feature.mp4] [--retake 2,5] [options]
+                                                                         films each Step without a fresh Take (kept in <out>.takes/), then writes the Demo
   diff2demo plan     [--range main...HEAD] [--out demos/feature.mp4]     write <out>.plan.json only
-  diff2demo rehearse --plan file.plan.json [--out …]                     Rehearse (+ Repair) only
   diff2demo init     [--yes] [--force]                                   write ${CONFIG_FILE}
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
   diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
@@ -43,6 +43,7 @@ const { values: o, positionals } = parseArgs({
     range: { type: 'string' },
     plan: { type: 'string' },
     out: { type: 'string', default: 'demo.mp4' },
+    retake: { type: 'string' },
     hint: { type: 'string' },
     url: { type: 'string' },
     start: { type: 'string' },
@@ -67,14 +68,14 @@ const [command = 'render', ...args] = positionals;
 
 try {
   if (o.help) console.log(HELP);
-  else if (command === 'render' || command === 'plan' || command === 'rehearse') await render(command);
+  else if (command === 'render' || command === 'plan') await render(command);
   else if (command === 'init') await init();
   else if (command === 'auth' && args[0] === 'login' && args[1]) await authLogin(args[1]);
   else if (command === 'studio') await studio(args);
   else { console.error(HELP); process.exitCode = 2; }
 } catch (e) {
   console.error(`✗ ${(e as Error).message}`);
-  process.exitCode = e instanceof RehearsalFailed ? 3 : 1;
+  process.exitCode = e instanceof RecordingFailed ? 3 : 1;
 }
 
 function settings(): ProjectConfig {
@@ -101,11 +102,15 @@ function settings(): ProjectConfig {
   return c;
 }
 
-async function render(command: 'render' | 'plan' | 'rehearse') {
-  if (command === 'rehearse' && !o.plan) throw new Error('rehearse needs --plan file.plan.json');
+async function render(command: 'render' | 'plan') {
+  const retake = o.retake?.split(',').map((s) => {
+    const n = Number(s.trim());
+    if (!Number.isInteger(n) || n < 1) throw new Error(`--retake takes Step numbers, e.g. 2,5 (not "${s}")`);
+    return n - 1;
+  });
   const r = await produce({
-    repo, config: settings(), out: path.resolve(o.out), planFile: o.plan, range: o.range, hint: o.hint, log,
-    stopAfter: command === 'render' ? undefined : command,
+    repo, config: settings(), out: path.resolve(o.out), planFile: o.plan, range: o.range, hint: o.hint, log, retake,
+    stopAfter: command === 'plan' ? 'plan' : undefined,
   });
   log(`✓ Plan     ${displayPath(r.planFile)}`);
   if (r.reportFile) log(`✓ Report   ${displayPath(r.reportFile)}`);

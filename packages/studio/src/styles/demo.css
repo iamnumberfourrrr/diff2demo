@@ -51,6 +51,7 @@
 .tally > span { display: inline-flex; align-items: center; gap: 6px; }
 .tally-passed { color: var(--green); }
 .tally-failed { color: var(--red-ink); }
+.tally-changed { color: var(--blue); }
 .tally-idle { color: var(--ink-3); }
 .dot { width: 8px; height: 8px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .dot.filled { fill: currentColor; }
@@ -397,17 +398,19 @@
 .add-step { justify-self: start; }
 
 .voice,
-.rerecord {
+.take {
   display: grid;
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
 }
-.voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .voice-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .voice audio { width: 100%; }
 .voice p,
-.rerecord p { margin: 0; font-size: 13px; }
+.take p { margin: 0; font-size: 13px; }
+.take-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.take-video { width: 100%; aspect-ratio: 16 / 9; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 6px; }
 
 /* ---------- Action list ---------- */
 

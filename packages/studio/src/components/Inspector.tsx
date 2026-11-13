@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Mic, RefreshCw, Trash2 } from 'lucide-react';
-import type { DemoDetail, Job, Plan } from '../../shared/api.ts';
+import { ArrowDown, ArrowUp, Clapperboard, ListEnd, Mic, Trash2 } from 'lucide-react';
+import type { DemoDetail, Plan } from '../../shared/api.ts';
 import { api, errorText } from '../api/client.ts';
 import { putJob, refreshDemo } from '../api/store.ts';
-import { seconds } from '../lib/format.ts';
+import { ago, seconds } from '../lib/format.ts';
 import { addStep, moveStep, removeStep } from '../lib/plan.ts';
-import { stepStatus } from '../lib/rehearsal.ts';
+import { frameState } from '../lib/run.ts';
 import { GuideShot } from './GuideShot.tsx';
 import { NarrationField, StepActions } from './StepEditor.tsx';
 import { StatusWord } from './FrameGrid.tsx';
@@ -19,7 +19,7 @@ export function Inspector({
   failedAction,
   locked,
   unsaved,
-  rehearsing,
+  recording,
   pickBlocked,
   edit,
   onSelectAction,
@@ -33,10 +33,10 @@ export function Inspector({
   failedAction?: number;
   /** Editing is frozen: a job holds the Demo or the Plan is not saved yet. */
   locked: boolean;
-  /** Plan changes not yet saved: voice and re-record read the saved Plan. */
+  /** Plan changes not yet saved: voice and recording read the saved Plan. */
   unsaved: boolean;
-  /** A Rehearsal job is running, so queued Steps read as Queued. */
-  rehearsing: boolean;
+  /** A record job holds the Demo: the Step shows what it does with it. */
+  recording: boolean;
   pickBlocked?: string;
   edit: (change: (p: Plan) => Plan) => void;
   onSelectAction: (action: number) => void;
@@ -46,13 +46,14 @@ export function Inspector({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
-  const [rerecordBusy, setRerecordBusy] = useState(false);
+  const [recordBusy, setRecordBusy] = useState(false);
   const isStep = step >= 0;
   const count = plan.steps.length;
   const stepNarration = plan.steps[step]?.narration ?? '';
   const clip = isStep ? (demo.media.clips[step] ?? null) : null;
   const clipStale = clip !== null && clip.narration !== stepNarration;
-  const status = isStep ? stepStatus(demo.rehearsal, step) : demo.rehearsal?.setup;
+  const state = frameState(demo, step, recording);
+  const take = isStep ? (demo.media.takes[step] ?? null) : null;
   const duration = isStep ? (demo.timeline?.[step]?.duration ?? demo.media.clips[step]?.duration) : undefined;
   const movable = !locked && isStep;
   const shot = isStep ? (demo.media.shots[step] ?? null) : null;
@@ -70,16 +71,16 @@ export function Inspector({
     }
   }
 
-  async function rerecord(): Promise<void> {
-    setRerecordBusy(true);
+  /** Films Steps `from`..`to` into Takes (one job; the Steps before `from` are replayed unfilmed). */
+  async function record(from: number, to: number): Promise<void> {
+    setRecordBusy(true);
     setError(null);
     try {
-      const job: Job = await api.rerecordStep(demo.id, step);
-      putJob(job);
+      putJob(await api.record(demo.id, Array.from({ length: to - from + 1 }, (_, k) => from + k)));
     } catch (e) {
       setError(errorText(e));
     } finally {
-      setRerecordBusy(false);
+      setRecordBusy(false);
     }
   }
 
@@ -87,7 +88,7 @@ export function Inspector({
     <section className="inspector" aria-label={isStep ? `Step ${step + 1}` : 'Setup'}>
       <header className="inspector-head">
         <h2 className="inspector-title">{isStep ? `Step ${String(step + 1).padStart(2, '0')}` : 'Setup'}</h2>
-        <StatusWord status={status} rehearsing={rehearsing} />
+        <StatusWord state={state} />
         {duration !== undefined && <span className="inspector-dur">{seconds(duration)}</span>}
         {isStep && (
           <div className="inspector-tools">
@@ -169,19 +170,61 @@ export function Inspector({
         </div>
       )}
 
-      {isStep &&
-        (shot ? (
-          <GuideShot
-            viewport={demo.viewport}
-            shot={shot}
-            actions={plan.steps[step]?.actions ?? []}
-            selected={action}
-            failed={failedAction}
-            onSelect={onSelectAction}
-          />
-        ) : (
-          <p className="guide-note muted">No Guide shot yet. Rehearse the Demo to capture one.</p>
-        ))}
+      {isStep && (
+        <div className="take">
+          <div className="voice-head">
+            <h3>Take</h3>
+            <div className="take-tools">
+              <button
+                type="button"
+                className="btn small"
+                disabled={locked || unsaved || recordBusy}
+                title={unsaved ? 'Save the Plan first.' : undefined}
+                onClick={() => void record(step, step)}
+              >
+                <Clapperboard size={16} strokeWidth={1.75} aria-hidden="true" />
+                {take ? 'Film again' : 'Film this Step'}
+              </button>
+              {step < count - 1 && (
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={locked || unsaved || recordBusy}
+                  title={unsaved ? 'Save the Plan first.' : `Films Steps ${step + 1} to ${count} in one go`}
+                  onClick={() => void record(step, count - 1)}
+                >
+                  <ListEnd size={16} strokeWidth={1.75} aria-hidden="true" /> From here to the end
+                </button>
+              )}
+            </div>
+          </div>
+          {take ? (
+            <>
+              <video controls src={take.url} preload="metadata" className="take-video" />
+              <p className="muted">
+                {seconds(take.length)} · filmed {ago(take.recordedAt)}
+                {take.status === 'stale' && ` · ${take.reason ?? 'the Step changed since'}: film it again before Render`}
+                {take.status === 'fresh' && take.drifted && ' · an earlier Step or the Setup changed since; check that it still follows on'}
+              </p>
+            </>
+          ) : (
+            <p className="muted">
+              Not filmed yet. Steps before it are replayed unfilmed to reach where it starts; a failing Step is never filmed.
+            </p>
+          )}
+        </div>
+      )}
+
+      {isStep && shot && (
+        <GuideShot
+          viewport={demo.viewport}
+          shot={shot}
+          actions={plan.steps[step]?.actions ?? []}
+          selected={action}
+          failed={failedAction}
+          onSelect={onSelectAction}
+        />
+      )}
 
       <StepActions
         plan={plan}
@@ -194,15 +237,6 @@ export function Inspector({
         onSelectAction={onSelectAction}
         onPick={onPick}
       />
-
-      {isStep && demo.state === 'rendered' && (
-        <div className="rerecord">
-          <p className="muted">Re-record re-films only this Step. The other Steps stay as they are.</p>
-          <button type="button" className="btn" disabled={locked || unsaved || rerecordBusy} onClick={() => void rerecord()}>
-            <RefreshCw size={16} strokeWidth={1.75} aria-hidden="true" /> Re-record this Step
-          </button>
-        </div>
-      )}
 
       {!isStep && <p className="muted">The Setup runs before filming and is never narrated or shown.</p>}
       {isStep && (

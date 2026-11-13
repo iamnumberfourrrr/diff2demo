@@ -10,10 +10,14 @@ import {
   defaultPlannerConfig,
   loadConfig,
   loadKeys,
+  orderedCommits,
   userDir,
   validatePlan,
+  loadTakes,
+  takeStatuses,
   type Plan,
   type ProjectConfig,
+  type TakeStatus,
 } from '@diff2demo/core';
 import type {
   ChangeInfo,
@@ -26,9 +30,11 @@ import type {
   ProjectDetail,
   ProjectId,
   ProjectSummary,
-  RehearsalView,
+  RecordRunView,
+  TakeView,
 } from '../shared/api.ts';
 import { HttpError } from './http.ts';
+import { gitState } from './git.ts';
 
 const run = promisify(execFile);
 
@@ -36,11 +42,14 @@ export interface DemoMeta {
   id: DemoId;
   projectId: ProjectId;
   title: string;
-  change?: { sha: string; subject: string };
+  change?: { shas: string[]; subject: string };
   state: DemoState;
   updatedAt: string;
   error?: string;
-  rehearsal?: RehearsalView;
+  /** The current (or last) recording run. */
+  run?: RecordRunView;
+  /** Which Takes the outputs in out/ were made from (see `takesSignature`). */
+  rendered?: string;
   timeline?: { start: number; end: number; duration: number }[];
   /** File names in out/ from the last render. */
   outputs?: string[];
@@ -66,8 +75,37 @@ export function pad(i: number): string {
   return String(i + 1).padStart(2, '0');
 }
 
-export function shotFile(dir: string, i: number): string {
-  return path.join(dir, 'shots', `step-${pad(i)}.png`);
+export function takesDir(dir: string): string {
+  return path.join(dir, 'takes');
+}
+
+/** Length of each Step's Narration clip, when one was made from its current text. */
+export function clipLengths(dir: string, plan: Plan): (number | undefined)[] {
+  return plan.steps.map((s, i) => {
+    const info = path.join(dir, 'clips', `step-${pad(i)}.json`);
+    if (!existsSync(info)) return undefined;
+    const clip = readJsonFile(info) as { duration: number; narration: string };
+    return clip.narration === s.narration ? clip.duration : undefined;
+  });
+}
+
+export function takesOf(dir: string, plan: Plan): TakeStatus[] {
+  return takeStatuses(plan, loadTakes(takesDir(dir)), clipLengths(dir, plan));
+}
+
+/** Identifies the set of Takes a render joins; empty unless every Step has a fresh Take. */
+export function takesSignature(statuses: TakeStatus[]): string {
+  return statuses.length && statuses.every((s) => s.state === 'fresh') ? statuses.map((s) => s.take!.file).join('|') : '';
+}
+
+/** Stored while a job works on the Demo; otherwise the state follows from its Takes and outputs. */
+const JOB_STATES: Partial<Record<DemoState, true>> = { planning: true, recording: true, 'needs-repair-decision': true, rendering: true, error: true };
+
+export function demoState(meta: DemoMeta, statuses: TakeStatus[]): DemoState {
+  if (JOB_STATES[meta.state]) return meta.state;
+  const sig = takesSignature(statuses);
+  if (!sig) return 'draft';
+  return meta.rendered === sig && meta.outputs?.length ? 'rendered' : 'recorded';
 }
 
 export function now(): string {
@@ -171,19 +209,24 @@ export function recoverInterrupted(): number {
     for (const did of readdirSync(demos)) {
       const dir = path.join(demos, did);
       if (!existsSync(path.join(dir, 'demo.json'))) continue;
-      const meta = readMeta(dir);
-      const recorded = existsSync(path.join(dir, 'recording', 'state.json'));
-      const next: Partial<Record<DemoState, [DemoState, string?]>> = {
-        planning: ['error', 'The Studio stopped while planning; plan the Change again'],
-        rehearsing: ['draft'],
-        'needs-repair-decision': ['draft'],
-        rendering: [recorded ? 'rendered' : 'rehearsed'],
-      };
-      const to = next[meta.state];
-      if (!to) continue;
-      if (meta.rehearsal) delete meta.rehearsal.proposal;
+      const meta = readMeta(dir) as DemoMeta & { rehearsal?: unknown };
+      // Rehearsal and whole-Plan Recordings are gone (ADR 0008): their leftovers go once.
+      const legacy = meta.rehearsal !== undefined || existsSync(path.join(dir, 'recording')) || existsSync(path.join(dir, 'shots'));
+      if (legacy) {
+        delete meta.rehearsal;
+        rmSync(path.join(dir, 'recording'), { recursive: true, force: true });
+        rmSync(path.join(dir, 'shots'), { recursive: true, force: true });
+      }
+      const interrupted = JOB_STATES[meta.state] && meta.state !== 'error';
+      if (!legacy && !interrupted) continue;
+      if (meta.run) delete meta.run.proposal;
+      if (meta.state === 'planning') {
+        meta.state = 'error';
+        meta.error = 'The Studio stopped while planning; plan the Change again';
+      } else if (interrupted || !JOB_STATES[meta.state]) {
+        meta.state = 'draft';
+      }
       writeMeta(dir, meta);
-      setState(dir, to[0], to[1]);
       n++;
     }
   }
@@ -215,18 +258,25 @@ export function listDemos(pid: ProjectId): DemoSummary[] {
   return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
 }
 
+/** Demos planned from one commit stored `{sha, subject}`; a Change is a list of commits, so those read as `{shas: [sha]}`. */
+function changeOf(stored: DemoMeta['change'] | { sha: string; subject: string }): DemoSummary['change'] {
+  if (!stored) return undefined;
+  return 'shas' in stored ? stored : { shas: [stored.sha], subject: stored.subject };
+}
+
 export function demoSummary(pid: ProjectId, dir: string, meta: DemoMeta): DemoSummary {
   const plan = readPlan(dir);
-  const shot = shotFile(dir, 0);
+  const takes = plan ? takesOf(dir, plan) : [];
+  const shot = takes[0]?.take?.shot;
   return {
     id: meta.id,
     projectId: pid,
     title: meta.title,
-    change: meta.change,
-    state: meta.state,
+    change: changeOf(meta.change),
+    state: demoState(meta, takes),
     updatedAt: meta.updatedAt,
     steps: plan?.steps.length ?? 0,
-    thumbUrl: existsSync(shot) ? mediaUrl(shot) : undefined,
+    thumbUrl: shot ? mediaUrl(path.join(takesDir(dir), shot)) : undefined,
   };
 }
 
@@ -264,15 +314,20 @@ export function projectSummary(repo: string): ProjectSummary {
   };
 }
 
-export async function projectDetail(repo: string): Promise<ProjectDetail> {
-  return { ...projectSummary(repo), changes: await listChanges(repo) };
+export async function projectDetail(repo: string, limit: number): Promise<ProjectDetail> {
+  const summary = projectSummary(repo);
+  return {
+    ...summary,
+    changes: await listChanges(repo, limit),
+    git: summary.isGit ? await gitState(repo) : null,
+  };
 }
 
-export async function listChanges(repo: string): Promise<ChangeInfo[]> {
+export async function listChanges(repo: string, limit: number): Promise<ChangeInfo[]> {
   if (!existsSync(path.join(repo, '.git'))) return [];
   const { stdout } = await run(
     'git',
-    ['-C', repo, 'log', '-n', '30', '--no-merges', '--numstat', '--format=%x1e%H%x1f%s%x1f%an%x1f%aI'],
+    ['-C', repo, 'log', '-n', String(limit), '--no-merges', '--numstat', '--format=%x1e%H%x1f%s%x1f%an%x1f%aI'],
     { maxBuffer: 64 * 1024 * 1024 },
   );
   return stdout
@@ -291,18 +346,20 @@ export async function listChanges(repo: string): Promise<ChangeInfo[]> {
     });
 }
 
-/** Resolves a revision to a full commit sha and its subject; 400 when it is not a commit. */
-export async function resolveCommit(repo: string, rev: string): Promise<{ sha: string; subject: string }> {
-  if (!/^[0-9a-f]{4,40}$/i.test(rev)) throw new HttpError(400, '"sha" must be a commit id (4–40 hex characters)');
-  let sha: string;
-  try {
-    const { stdout } = await run('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
-    sha = stdout.trim();
-  } catch {
-    throw new HttpError(400, `${rev} is not a commit in ${repo}`);
+/** Full shas of a Change's commits (oldest first) and its name: the commit's subject, or "N commits: <newest subject>". 400 when one is not a commit. */
+export async function resolveChange(repo: string, revs: string[]): Promise<{ shas: string[]; subject: string }> {
+  for (const rev of revs) {
+    if (!/^[0-9a-f]{4,40}$/i.test(rev)) throw new HttpError(400, '"shas" must be commit ids (4–40 hex characters)');
   }
-  const { stdout } = await run('git', ['-C', repo, 'log', '-1', '--format=%s', sha]);
-  return { sha, subject: stdout.trim() };
+  let shas: string[];
+  try {
+    shas = orderedCommits(repo, revs);
+  } catch (e) {
+    throw new HttpError(400, e instanceof Error ? e.message : String(e));
+  }
+  const { stdout } = await run('git', ['-C', repo, 'log', '-1', '--format=%s', shas[shas.length - 1]!]);
+  const newest = stdout.trim();
+  return { shas, subject: shas.length === 1 ? newest : `${shas.length} commits: ${newest}` };
 }
 
 // ---- demo detail ----
@@ -340,9 +397,15 @@ export function demoDetail(pid: ProjectId, dir: string): DemoDetail {
   const plan = readPlan(dir) ?? emptyPlan(meta.title);
   const summary = demoSummary(pid, dir, meta);
 
-  const shots = plan.steps.map((_, i) => {
-    const f = shotFile(dir, i);
-    return existsSync(f) ? mediaUrl(f) : null;
+  const statuses = takesOf(dir, plan);
+  const tdir = takesDir(dir);
+  const shots = statuses.map((s) => (s.take?.shot ? mediaUrl(path.join(tdir, s.take.shot)) : null));
+  const takes = statuses.map((s): TakeView | null => {
+    if (!s.take || s.state === 'missing') return null;
+    const view: TakeView = { url: mediaUrl(path.join(tdir, s.take.file)), length: s.take.length, recordedAt: s.take.at, status: s.state };
+    if (s.reason) view.reason = s.reason;
+    if (s.drifted) view.drifted = true;
+    return view;
   });
   const clips = plan.steps.map((_, i) => {
     const info = path.join(dir, 'clips', `step-${pad(i)}.json`);
@@ -365,8 +428,8 @@ export function demoDetail(pid: ProjectId, dir: string): DemoDetail {
   const detail: DemoDetail = {
     ...summary,
     plan,
-    rehearsal: meta.rehearsal,
-    media: { shots, clips },
+    run: meta.run,
+    media: { shots, takes, clips },
     settings: {
       voice: config?.voice ?? DEFAULT_VOICE,
       planner: config?.planner ?? plannerOrNull(),

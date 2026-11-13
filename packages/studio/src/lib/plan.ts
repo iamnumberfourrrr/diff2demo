@@ -1,10 +1,10 @@
-import type { Action, Plan, Step } from '../../shared/api.ts';
+import type { Action, Plan, Step, WaitCondition } from '../../shared/api.ts';
 
 export type ActionKind = Action['action'];
 
 /** Kinds the editor offers. `wait` covers both fixed seconds and until-narration. */
 export const ACTION_KINDS: readonly ActionKind[] = [
-  'goto', 'click', 'hover', 'highlight', 'fill', 'select', 'press', 'scroll', 'drag', 'wait',
+  'goto', 'click', 'hover', 'highlight', 'fill', 'select', 'press', 'scroll', 'drag', 'wait', 'waitUntil',
 ];
 
 export const ACTION_LABEL: Record<ActionKind, string> = {
@@ -18,6 +18,15 @@ export const ACTION_LABEL: Record<ActionKind, string> = {
   scroll: 'Scroll',
   drag: 'Drag',
   wait: 'Wait',
+  waitUntil: 'Wait until',
+};
+
+export const WAIT_CONDITION_LABEL: Record<WaitCondition, string> = {
+  visible: 'an element appears',
+  hidden: 'an element disappears',
+  text: 'text appears',
+  url: 'the URL contains',
+  'network-idle': 'the network is idle',
 };
 
 export function selectorOf(a: Action): string | undefined {
@@ -44,6 +53,9 @@ export function defaultAction(kind: ActionKind, selector = ''): Action {
       return { action: 'drag', selector, to: '' };
     case 'wait':
       return { action: 'wait', seconds: 1 };
+    case 'waitUntil':
+      // Waiting is usually dead air: left out of the video unless the author wants it seen.
+      return { action: 'waitUntil', until: 'visible', value: selector, cut: true };
   }
 }
 
@@ -74,7 +86,9 @@ export function describeAction(a: Action): string {
     case 'drag':
       return `Drag ${a.selector} to ${a.to}`;
     case 'wait':
-      return a.until === 'narration' ? 'Wait for the Narration' : `Wait ${a.seconds ?? 0} s`;
+      return a.until === 'narration' ? 'Wait for the Narration' : `Wait ${a.seconds ?? 0} s${a.cut ? ' (cut)' : ''}`;
+    case 'waitUntil':
+      return `Wait until ${WAIT_CONDITION_LABEL[a.until]}${a.value ? ` ${a.value}` : ''}${a.cut ? ' (cut)' : ''}`;
   }
 }
 

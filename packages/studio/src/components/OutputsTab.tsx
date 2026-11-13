@@ -14,7 +14,7 @@ const KIND_LABEL: Record<NonNullable<DemoDetail['outputs']>[number]['kind'], str
   plan: 'Plan',
 };
 
-/** Rendered files and the timeline of the last render. Rendering is available once a Rehearsal passed. */
+/** Rendered files and the timeline of the last render. Rendering is available once every Step has a fresh Take. */
 export function OutputsTab({
   demo,
   locked,
@@ -25,7 +25,7 @@ export function OutputsTab({
   onError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const canRender = demo.state === 'rehearsed' || demo.state === 'rendered';
+  const canRender = demo.state === 'recorded' || demo.state === 'rendered';
 
   async function render(): Promise<void> {
     setBusy(true);
@@ -48,8 +48,8 @@ export function OutputsTab({
           <h2>Outputs</h2>
           <p className="muted">
             {canRender
-              ? 'Render films every Step from the Plan and writes the files below.'
-              : 'Render is available after a Rehearsal passes.'}
+              ? 'Render joins the Takes with their Narration and writes the files below. Nothing is filmed again.'
+              : 'Render is available once every Step has a current Take.'}
           </p>
         </div>
         <button
@@ -66,7 +66,7 @@ export function OutputsTab({
       {outputs.length === 0 ? (
         <div className="empty">
           <strong>Nothing rendered yet.</strong>
-          <p>The Demo, captions and report appear here after a render.</p>
+          <p>The Demo, captions and the last recording report appear here.</p>
         </div>
       ) : (
         <ul className="output-list">

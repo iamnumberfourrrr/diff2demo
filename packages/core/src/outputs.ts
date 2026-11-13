@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plan } from './plan/types.ts';
 import type { Clip } from './voice/types.ts';
-import type { Recording, TimelineEntry } from './record.ts';
+import type { Recording, TimelineEntry } from './takes.ts';
 import { ffmpeg } from './ffmpeg.ts';
 import { probeDuration } from './voice/duration.ts';
 

@@ -131,7 +131,7 @@ components:
 
 **Creative North Star: "The Storyboard"**
 
-The Demo is a storyboard: a cool grey pad (#e9edf2) with white sheets laid on it, one sheet per Step, each holding the real Guide screenshot with its Narration beneath. The Studio is a working surface for review, not a dashboard. Rehearsal marks the board in place, the way a director annotates frames with pencil, and the marks are the only color on the page.
+The Demo is a storyboard: a cool grey pad (#e9edf2) with white sheets laid on it, one sheet per Step, each holding the real Guide screenshot from its Take with its Narration beneath. The Studio is a working surface for review, not a dashboard. Filming marks the board in place, the way a director annotates frames with pencil, and the marks are the only color on the page.
 
 Density is moderate and desktop-first: a three-column frame grid on the left, an inspector sheet on the right. Ink is graphite, rules are crisp 1px lines, corners are barely softened. Three pencil colors carry all state meaning (red for failure and correction, blue for selection, focus and notes, green for passed). Everything else is neutral, so a failed Step is the loudest thing on screen.
 
@@ -233,7 +233,7 @@ A white sheet at 4px radius, 16px padding, 14px gap. Order: Repair proposal, Nar
 - **Error:** Red Pencil border and a faint red-white fill. **Disabled:** Paper Grey, dashed border.
 
 ### Navigation
-White 56px top bar, hairline-strong bottom border. Wordmark at left, Projects and Demo tabs (condensed 600; active has Ink text and a 3px Blue Pencil underline), Change identity crumb, then Rehearse and Render at the right. Below 1180px the gaps tighten and the render note hides.
+White 56px top bar, hairline-strong bottom border. Wordmark at left, Projects and Demo tabs (condensed 600; active has Ink text and a 3px Blue Pencil underline), Change identity crumb, then Film and Render at the right. Below 1180px the gaps tighten and the render note hides.
 
 ### Banners
 Grid of icon, text, action. Failure is Red Wash with 1.5px Red Pencil border; ok is green; running is blue; quiet is Paper with Strong Rule.

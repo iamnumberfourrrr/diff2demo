@@ -6,18 +6,19 @@ import {
   applyPick, authProfilePath, detectProject, loginProfile, openPicker, userDir, validatePlan, writeConfig,
   type PickCandidate, type Plan, type PickerSession, type ProjectConfig,
 } from '@diff2demo/core';
-import type { AuthProfileInfo, DemoId, PickerFrame, ProjectId } from '../shared/api.ts';
+import type { AuthProfileInfo, DemoId, PickerFrame, ProjectDetail, ProjectId } from '../shared/api.ts';
 import { HttpError, STREAMED, asBody, bool, int, optStr, readJson, route, str, type Route } from './http.ts';
 import type { Bus, Queue } from './jobs.ts';
 import type { ConfigWatcher } from './config-watch.ts';
 import {
-  announce, configChanged, effective, ensureApp, planJob, rehearseJob, renderJob, rerecordJob, rerecordProblem, voiceClip,
+  announce, configChanged, effective, ensureApp, planJob, recordJob, renderJob, voiceClip,
   type Env,
 } from './pipelines.ts';
 import {
-  asProjectConfig, demoDetail, demoDir, findDemo, mediaUrl, now, projectDetail, projectSummary, readMeta,
-  readPlan, readRegistry, repoOf, requireConfig, resolveCommit, savePlan, studioDir, writeMeta, writeRegistry,
+  asProjectConfig, demoDetail, demoDir, demoState, findDemo, mediaUrl, now, projectDetail, projectSummary, readMeta, takesOf,
+  readPlan, readRegistry, repoOf, requireConfig, resolveChange, savePlan, studioDir, writeMeta, writeRegistry,
 } from './store.ts';
+import { fetchRemotes, pullFastForward, switchBranch } from './git.ts';
 
 interface Picker {
   sid: string;
@@ -41,11 +42,6 @@ export interface Server {
   watcher: ConfigWatcher;
   pickers: Map<string, Picker>;
   logins: Map<string, Login>;
-}
-
-/** What Rehearsal depends on: everything but Narration, titles and Fingerprints. */
-function rehearsalShape(plan: Plan): string {
-  return JSON.stringify(plan, (k, v: unknown) => (k === 'fingerprint' || k === 'toFingerprint' || k === 'narration' || k === 'title' ? undefined : v));
 }
 
 function demoOf(did: string): { pid: ProjectId; dir: string; repo: string } {
@@ -95,6 +91,18 @@ function authProfiles(): AuthProfileInfo[] {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The `?limit=` of a project detail: how many commits it lists (default 30, at most 500). */
+function limitOf(url: URL): number {
+  const raw = url.searchParams.get('limit');
+  if (raw === null) return 30;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 500) throw new HttpError(400, '"limit" must be a whole number from 1 to 500');
+  return n;
+}
+
+/** A non-empty list of strings: the `shas` of a Change. */
+const isShaList = (x: unknown): x is string[] => Array.isArray(x) && x.length > 0 && x.every((s) => typeof s === 'string');
+
 export function routes(s: Server): Route[] {
   const { env, queue, bus } = s;
   const closePicker = async (sid: string) => {
@@ -103,6 +111,29 @@ export function routes(s: Server): Route[] {
     s.pickers.delete(sid);
     await p.session.close().catch(() => {});
     rmSync(p.image, { force: true });
+  };
+
+  /** The project's repository, for git actions: 400 when the folder is not a git repository. */
+  const gitRepo = (pid: ProjectId): string => {
+    const repo = repoOf(pid);
+    if (!existsSync(path.join(repo, '.git'))) throw new HttpError(400, `${repo} is not a git repository`);
+    return repo;
+  };
+  /** Git actions move the working tree, so they wait for the project's jobs (which read it) to finish. */
+  const assertIdle = (pid: ProjectId): void => {
+    const busy = queue.list().some((j) => j.projectId === pid && (j.state === 'queued' || j.state === 'running' || j.state === 'waiting'));
+    if (busy) throw new HttpError(409, 'A job is running in this project; git actions wait until it finishes');
+  };
+  /** A switched or pulled tree may no longer match the Target App's pages: stop Studio's app for it (the next job restarts it). */
+  const stopTargetApp = (repo: string): void => {
+    env.apps.get(repo)?.app.stop();
+    env.apps.delete(repo);
+  };
+  /** Answers a git action with the project's fresh detail, and tells every open view of it. */
+  const answerGit = async (repo: string, url: URL): Promise<ProjectDetail> => {
+    const detail = await projectDetail(repo, limitOf(url));
+    bus.send({ type: 'project', project: projectSummary(repo) });
+    return detail;
   };
 
   return [
@@ -118,7 +149,7 @@ export function routes(s: Server): Route[] {
       bus.send({ type: 'project', project: summary });
       return summary;
     }),
-    route('GET', '/api/projects/:pid', async ({ params }) => projectDetail(repoOf(params.pid))),
+    route('GET', '/api/projects/:pid', async ({ params, url }) => projectDetail(repoOf(params.pid), limitOf(url))),
     route('DELETE', '/api/projects/:pid', async ({ params }) => {
       const repo = repoOf(params.pid);
       writeRegistry(readRegistry().filter((r) => r !== repo));
@@ -134,17 +165,40 @@ export function routes(s: Server): Route[] {
       configChanged(env, repo); // the watcher would notice too; this answers before its settle delay
       return projectSummary(repo);
     }),
+    route('POST', '/api/projects/:pid/git/switch', async ({ params, req, url }) => {
+      const repo = gitRepo(params.pid);
+      const branch = str(asBody(await readJson(req)), 'branch');
+      assertIdle(params.pid);
+      await switchBranch(repo, branch);
+      stopTargetApp(repo);
+      return answerGit(repo, url);
+    }),
+    route('POST', '/api/projects/:pid/git/fetch', async ({ params, url }) => {
+      const repo = gitRepo(params.pid);
+      assertIdle(params.pid);
+      await fetchRemotes(repo);
+      return answerGit(repo, url);
+    }),
+    route('POST', '/api/projects/:pid/git/pull', async ({ params, url }) => {
+      const repo = gitRepo(params.pid);
+      assertIdle(params.pid);
+      await pullFastForward(repo);
+      stopTargetApp(repo);
+      return answerGit(repo, url);
+    }),
     route('POST', '/api/projects/:pid/demos', async ({ params, req }) => {
       const pid = params.pid;
       const repo = repoOf(pid);
       const body = asBody(await readJson(req));
       requireConfig(repo);
-      const change = await resolveCommit(repo, str(body, 'sha'));
+      const shas = body.shas;
+      if (!isShaList(shas)) throw new HttpError(400, '"shas" must be a non-empty list of commit ids');
+      const change = await resolveChange(repo, shas);
       const did = randomBytes(6).toString('hex');
       const dir = demoDir(pid, did);
       mkdirSync(dir, { recursive: true });
-      writeMeta(dir, { id: did, projectId: pid, title: change.subject, change: { sha: change.sha.slice(0, 7), subject: change.subject }, state: 'planning', updatedAt: now() });
-      queue.enqueue('plan', pid, did, `Plan ${change.subject}`, planJob(env, pid, repo, dir, change.sha, optStr(body, 'hint')));
+      writeMeta(dir, { id: did, projectId: pid, title: change.subject, change, state: 'planning', updatedAt: now() });
+      queue.enqueue('plan', pid, did, `Plan ${change.subject}`, planJob(env, pid, repo, dir, change.shas, optStr(body, 'hint')));
       announce(env, pid, repo, dir);
       return projectSummary(repo).demos.find((d) => d.id === did)!;
     }),
@@ -165,15 +219,14 @@ export function routes(s: Server): Route[] {
         const [head = 'Invalid plan', ...details] = (e as Error).message.split('\n').map((l) => l.trim());
         throw new HttpError(400, head.replace(/:$/, ''), details);
       }
-      const old = readPlan(dir);
       savePlan(dir, plan);
       const meta = readMeta(dir);
       meta.title = plan.title;
       meta.updatedAt = now();
-      // Narration, titles and Fingerprints don't change what Rehearsal proved.
-      if (!old || rehearsalShape(old) !== rehearsalShape(plan)) {
+      // An edit settles a failed job: what the Demo is now follows from its Takes.
+      if (meta.state === 'error') {
         meta.state = 'draft';
-        if (meta.rehearsal) delete meta.rehearsal.proposal;
+        delete meta.error;
       }
       writeMeta(dir, meta);
       announce(env, pid, repo, dir);
@@ -186,10 +239,22 @@ export function routes(s: Server): Route[] {
       bus.send({ type: 'project', project: projectSummary(repo) });
       return { pid };
     }),
-    route('POST', '/api/demos/:did/rehearse', async ({ params }) => {
+    route('POST', '/api/demos/:did/record', async ({ params, req }) => {
       const { pid, dir, repo } = demoOf(params.did);
-      plannedDemo(dir);
-      return queue.enqueue('rehearse', pid, params.did, `Rehearse ${readMeta(dir).title}`, rehearseJob(env, pid, repo, dir, params.did));
+      const plan = plannedDemo(dir);
+      const raw = asBody(await readJson(req)).steps;
+      let steps: number[];
+      if (raw === undefined) {
+        steps = takesOf(dir, plan).flatMap((s, i) => (s.state === 'fresh' ? [] : [i]));
+        if (!steps.length) throw new HttpError(409, 'Every Step already has a fresh Take; pick the Steps to film again');
+      } else {
+        if (!Array.isArray(raw) || !raw.length || !raw.every((i) => Number.isInteger(i) && i >= 0 && i < plan.steps.length)) {
+          throw new HttpError(400, `"steps" must list Step indexes from 0 to ${plan.steps.length - 1}`);
+        }
+        steps = [...new Set(raw as number[])].sort((a, b) => a - b);
+      }
+      const what = steps.length === 1 ? `Step ${steps[0]! + 1}` : steps.length === plan.steps.length ? 'every Step' : `${steps.length} Steps`;
+      return queue.enqueue('record', pid, params.did, `Record ${what} of ${readMeta(dir).title}`, recordJob(env, pid, repo, dir, params.did, steps));
     }),
     route('POST', '/api/demos/:did/repair', async ({ params, req }) => {
       const { pid, dir } = demoOf(params.did);
@@ -197,8 +262,8 @@ export function routes(s: Server): Route[] {
       const resolve = env.decisions.get(params.did);
       if (!resolve || readMeta(dir).state !== 'needs-repair-decision') throw new HttpError(409, 'No Repair is waiting for a decision');
       const meta = readMeta(dir);
-      meta.state = 'rehearsing';
-      if (meta.rehearsal) delete meta.rehearsal.proposal;
+      meta.state = 'recording';
+      if (meta.run) delete meta.run.proposal;
       writeMeta(dir, meta);
       resolve(accept);
       return demoDetail(pid, dir);
@@ -222,8 +287,7 @@ export function routes(s: Server): Route[] {
       const before = meta.authProfile;
       if (raw === null) delete meta.authProfile;
       else meta.authProfile = raw;
-      // Who is signed in changes what Rehearsal proves.
-      if (before !== meta.authProfile && meta.state !== 'planning' && meta.state !== 'error') meta.state = 'draft';
+      // Takes keep showing who was signed in when they were filmed; film them again to change it.
       meta.updatedAt = now();
       writeMeta(dir, meta);
       announce(env, pid, repo, dir);
@@ -231,16 +295,9 @@ export function routes(s: Server): Route[] {
     }),
     route('POST', '/api/demos/:did/render', async ({ params }) => {
       const { pid, dir, repo } = demoOf(params.did);
-      const state = readMeta(dir).state;
-      if (state !== 'rehearsed' && state !== 'rendered') throw new HttpError(409, 'Render needs a passing Rehearsal of the current Plan');
+      const state = demoState(readMeta(dir), takesOf(dir, plannedDemo(dir)));
+      if (state !== 'recorded' && state !== 'rendered') throw new HttpError(409, 'Render needs a fresh Take of every Step; record the missing ones first');
       return queue.enqueue('render', pid, params.did, `Render ${readMeta(dir).title}`, renderJob(env, pid, repo, dir));
-    }),
-    route('POST', '/api/demos/:did/steps/:i/rerecord', async ({ params }) => {
-      const { pid, dir, repo } = demoOf(params.did);
-      const i = index(params.i, 'Step');
-      const problem = rerecordProblem(dir, i);
-      if (problem) throw new HttpError(409, problem);
-      return queue.enqueue('rerecord', pid, params.did, `Re-record Step ${i + 1}`, rerecordJob(env, pid, repo, dir, i));
     }),
 
     // ---- picker ----

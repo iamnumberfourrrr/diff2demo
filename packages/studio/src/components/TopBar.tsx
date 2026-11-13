@@ -108,7 +108,7 @@ function JobsIndicator() {
           </header>
           {jobs === null && <p className="jobs-empty">Loading jobs…</p>}
           {jobs !== null && jobs.length === 0 && (
-            <p className="jobs-empty">No jobs yet. Planning, Rehearsal, Render and voice work shows up here.</p>
+            <p className="jobs-empty">No jobs yet. Planning, recording, Render and voice work shows up here.</p>
           )}
           {[...active, ...recent].map((j) => (
             <JobRow key={j.id} job={j} />
