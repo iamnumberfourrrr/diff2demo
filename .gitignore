@@ -3,3 +3,5 @@ packages/studio/dist/
 .DS_Store
 *.log
 packages/studio/.impeccable/review/
+.env
+.env.*

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { userDir } from '../user.ts';
 
 export function requireKey(key: string | undefined, envVar: string): string {
-  if (!key) throw new Error(`Missing API key: set ${envVar} or add it to ${path.join(userDir(), 'keys.json')}`);
+  if (!key) throw new Error(`Missing API key: set ${envVar} in the environment or the nearest .env`);
   return key;
 }
 

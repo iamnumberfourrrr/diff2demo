@@ -76,8 +76,8 @@ export function createOpenAIPlanner(cfg: PlannerConfig, apiKey: string | undefin
   }
   if (!cfg.baseUrl && !apiKey) {
     throw new Error(viaOpenRouter
-      ? 'openrouter planner needs OPENROUTER_API_KEY (or "openrouter" in keys.json)'
-      : 'openai planner needs OPENAI_API_KEY (or "openai" in keys.json)');
+      ? 'openrouter planner needs OPENROUTER_API_KEY (env or the nearest .env)'
+      : 'openai planner needs OPENAI_API_KEY (env or the nearest .env)');
   }
   const base = (cfg.baseUrl ?? (viaOpenRouter ? OPENROUTER_BASE_URL : DEFAULT_BASE_URL)).replace(/\/+$/, '');
   const model = cfg.model ?? (viaOpenRouter ? OPENROUTER_MODEL : DEFAULT_MODEL);

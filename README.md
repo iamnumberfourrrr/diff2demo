@@ -131,7 +131,7 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
 - **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
 
-Keys never go in the repo. Set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `ELEVENLABS_API_KEY`, or put them in `~/.config/diff2demo/keys.json`. Auth Profiles and voice models live in the same directory (`$DIFF2DEMO_HOME` overrides it).
+Keys never go in the repo. Set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
 
 ## Plan v2
 

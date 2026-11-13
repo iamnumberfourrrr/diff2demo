@@ -11,7 +11,7 @@ export type { Planner, PlannerConfig, PlannerProviderId, PlannerRequest } from '
 export function createPlanner(cfg: PlannerConfig, keys: Keys): Planner {
   switch (cfg.provider) {
     case 'anthropic':
-      if (!keys.anthropic) throw new Error('anthropic planner needs ANTHROPIC_API_KEY (or "anthropic" in keys.json)');
+      if (!keys.anthropic) throw new Error('anthropic planner needs ANTHROPIC_API_KEY (env or the nearest .env)');
       return createAnthropicPlanner(cfg, keys.anthropic);
     case 'openai':
       return createOpenAIPlanner(cfg, keys.openai);
@@ -31,9 +31,9 @@ export function defaultPlannerConfig(keys: Keys): PlannerConfig {
   if (onPath('claude')) return { provider: 'claude-code' };
   throw new Error([
     'No planner available. Choose one:',
-    '  • anthropic: set ANTHROPIC_API_KEY (or "anthropic" in keys.json)',
-    '  • openai: set OPENAI_API_KEY (or "openai" in keys.json)',
-    '  • openrouter: set OPENROUTER_API_KEY (or "openrouter" in keys.json)',
+    '  • anthropic: set ANTHROPIC_API_KEY (env or the nearest .env)',
+    '  • openai: set OPENAI_API_KEY (env or the nearest .env)',
+    '  • openrouter: set OPENROUTER_API_KEY (env or the nearest .env)',
     '  • claude-code: install Claude Code, run `claude` once and /login',
     '  • local model, e.g. Ollama: { provider: "openai", baseUrl: "http://localhost:11434/v1", model: "<model>" }',
   ].join('\n'));
