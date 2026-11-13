@@ -2,7 +2,9 @@
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { HttpError, dispatch, sendJson, serveFile, serveUi } from './http.ts';
+import { ConfigWatcher } from './config-watch.ts';
 import { Bus, Queue } from './jobs.ts';
+import { configChanged, type Env } from './pipelines.ts';
 import { routes, type Server } from './routes.ts';
 import { readRegistry, recoverInterrupted, studioDir, writeRegistry } from './store.ts';
 
@@ -20,13 +22,16 @@ export async function startStudio(o: StudioOptions): Promise<{ url: string; clos
     writeRegistry([...reg, ...o.repos.map((r) => path.resolve(r)).filter((r) => !reg.includes(r))]);
   }
   const bus = new Bus();
+  const env: Env = { bus, apps: new Map(), decisions: new Map() };
   const s: Server = {
     bus,
     queue: new Queue(bus),
-    env: { bus, apps: new Map(), decisions: new Map() },
+    env,
+    watcher: new ConfigWatcher((repo) => configChanged(env, repo)),
     pickers: new Map(),
     logins: new Map(),
   };
+  for (const repo of readRegistry()) s.watcher.watch(repo);
   const recovered = recoverInterrupted();
   if (recovered) log(`  ${recovered} Demo(s) were mid-job when the Studio last stopped; their state was settled.`);
   const table = routes(s);
@@ -63,7 +68,8 @@ export async function startStudio(o: StudioOptions): Promise<{ url: string; clos
     url: `http://127.0.0.1:${o.port}/`,
     async close() {
       for (const sid of [...s.pickers.keys()]) await s.pickers.get(sid)?.session.close().catch(() => {});
-      for (const app of s.env.apps.values()) app.stop();
+      s.watcher.close();
+      for (const { app } of s.env.apps.values()) app.stop();
       bus.close();
       server.closeAllConnections();
       const closed = Promise.withResolvers<void>();

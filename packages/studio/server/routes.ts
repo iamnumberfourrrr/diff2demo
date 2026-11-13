@@ -9,8 +9,10 @@ import {
 import type { AuthProfileInfo, DemoId, PickerFrame, ProjectId } from '../shared/api.ts';
 import { HttpError, STREAMED, asBody, bool, int, optStr, readJson, route, str, type Route } from './http.ts';
 import type { Bus, Queue } from './jobs.ts';
+import type { ConfigWatcher } from './config-watch.ts';
 import {
-  announce, effective, ensureApp, planJob, rehearseJob, renderJob, rerecordJob, rerecordProblem, voiceClip, type Env,
+  announce, configChanged, effective, ensureApp, planJob, rehearseJob, renderJob, rerecordJob, rerecordProblem, voiceClip,
+  type Env,
 } from './pipelines.ts';
 import {
   asProjectConfig, demoDetail, demoDir, findDemo, mediaUrl, now, projectDetail, projectSummary, readMeta,
@@ -32,7 +34,14 @@ interface Picker {
 
 interface Login { name: string; finish: () => void; saved: Promise<string> }
 
-export interface Server { bus: Bus; queue: Queue; env: Env; pickers: Map<string, Picker>; logins: Map<string, Login> }
+export interface Server {
+  bus: Bus;
+  queue: Queue;
+  env: Env;
+  watcher: ConfigWatcher;
+  pickers: Map<string, Picker>;
+  logins: Map<string, Login>;
+}
 
 /** What Rehearsal depends on: everything but Narration, titles and Fingerprints. */
 function rehearsalShape(plan: Plan): string {
@@ -104,6 +113,7 @@ export function routes(s: Server): Route[] {
       if (!existsSync(repo) || !statSync(repo).isDirectory()) throw new HttpError(400, `${repo} is not a folder`);
       const reg = readRegistry();
       if (!reg.includes(repo)) writeRegistry([...reg, repo]);
+      s.watcher.watch(repo);
       const summary = projectSummary(repo);
       bus.send({ type: 'project', project: summary });
       return summary;
@@ -112,6 +122,7 @@ export function routes(s: Server): Route[] {
     route('DELETE', '/api/projects/:pid', async ({ params }) => {
       const repo = repoOf(params.pid);
       writeRegistry(readRegistry().filter((r) => r !== repo));
+      s.watcher.unwatch(repo);
       return {};
     }),
     route('POST', '/api/projects/:pid/detect', async ({ params }) => detectProject(repoOf(params.pid)).config),
@@ -120,11 +131,8 @@ export function routes(s: Server): Route[] {
       const cfg = asProjectConfig(await readJson(req));
       const clean = JSON.parse(JSON.stringify(cfg)) as ProjectConfig; // drops undefined keys; same shape as core's config
       writeConfig(repo, clean);
-      env.apps.get(repo)?.stop();
-      env.apps.delete(repo);
-      const summary = projectSummary(repo);
-      bus.send({ type: 'project', project: summary });
-      return summary;
+      configChanged(env, repo); // the watcher would notice too; this answers before its settle delay
+      return projectSummary(repo);
     }),
     route('POST', '/api/projects/:pid/demos', async ({ params, req }) => {
       const pid = params.pid;

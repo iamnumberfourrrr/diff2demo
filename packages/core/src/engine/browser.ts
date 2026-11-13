@@ -62,12 +62,28 @@ function required(cfg: BrowserConfig): string {
   return cfg.endpoint;
 }
 
+const CHROME = process.platform === 'darwin' ? '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"' : 'google-chrome';
+/** Chrome ≥ 136 ignores remote debugging on the default profile, so attach needs its own --user-data-dir. */
+const ATTACH_HELP = `Start Chrome with remote debugging on its own profile (sign in there once; it is remembered), then use http://127.0.0.1:9222:\n  ${CHROME} --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"`;
+
 /** A new tab in the author's running browser, in its default (signed-in) context. */
 async function attach(endpoint: string, wanted: Viewport): Promise<Session> {
+  if (/^https?:/.test(endpoint)) {
+    const info: unknown = await fetch(new URL('/json/version', endpoint), { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => null);
+    if (!info || typeof info !== 'object') throw new Error(`No Chrome DevTools endpoint answers at ${endpoint}. ${ATTACH_HELP}`);
+    // The omp browser-relay speaks only a raw-CDP subset: Playwright can neither open nor see its tabs.
+    if ('ompRelayVersion' in info) throw new Error(`${endpoint} is an omp browser-relay, which can't host diff2demo's tab. ${ATTACH_HELP}`);
+  }
   const browser = await chromium.connectOverCDP(endpoint);
   const context = browser.contexts()[0];
-  if (!context) { await browser.close(); throw new Error(`No browser context at ${endpoint}`); }
-  const page = await context.newPage();
+  if (!context) { await browser.close(); throw new Error(`No browser context at ${endpoint}. ${ATTACH_HELP}`); }
+  let page: Page;
+  try {
+    page = await context.newPage();
+  } catch (e) {
+    await browser.close().catch(() => {});
+    throw new Error(`${endpoint} accepted the connection but could not open a tab (${(e as Error).message.split('\n')[0]}). ${ATTACH_HELP}`);
+  }
   const cdp = await context.newCDPSession(page);
   // The tab's real surface bounds the viewport: a larger emulated viewport would be cropped.
   const surface = await probeSurface(cdp);

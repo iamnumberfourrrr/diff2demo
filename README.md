@@ -107,7 +107,14 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`uiPaths`**: git pathspec globs whose changes count as UI, e.g. `app/views/**` (Rails) or `**/templates/**` (Django). Leave it empty to use the whole Change.
 - **`browser.source`**:
   - `launch` (default): a clean headless Chromium.
-  - `attach`: a background tab in your running Chrome, with `endpoint` set to its CDP URL, e.g. `http://127.0.0.1:9222` or an `omp browser-relay`. It uses your signed-in session, and only that tab is touched.
+  - `attach`: a background tab in your running Chrome. It uses that browser's signed-in session; only diff2demo's own tab is touched, and ending the session disconnects without closing your browser. Set `endpoint` to its DevTools URL, `http://127.0.0.1:9222`, and start that Chrome with remote debugging on its own profile (since Chrome 136 the default profile can't be debugged). Sign in to your app there once; the profile remembers it:
+
+    ```bash
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+      --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"   # Linux: google-chrome …
+    ```
+
+    The omp browser-relay (`:9224`) can't be used: Playwright can neither open nor see tabs through it, and diff2demo stops with this advice.
   - `remote`: a browser service, with `endpoint` set to a Playwright `ws://` endpoint or a CDP `http://` endpoint.
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
 - **`planner.provider`**: `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, or `claude` on PATH is used.

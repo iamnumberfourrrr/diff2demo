@@ -179,6 +179,11 @@ export function ConfigEditor({
               placeholder="http://127.0.0.1:9222"
               onChange={(e) => edit({ ...draft, browser: { ...browser, endpoint: text(e.target.value) } })}
             />
+            <small className="muted">
+              {browser.source === 'attach'
+                ? 'Chrome started with --remote-debugging-port=9222 and its own --user-data-dir (needed since Chrome 136). Sign in there once. The omp browser-relay can’t be used.'
+                : 'A Playwright browser server (ws://…) or a Chrome DevTools endpoint (http://…).'}
+            </small>
           </label>
         )}
         {browser.source === 'launch' && (

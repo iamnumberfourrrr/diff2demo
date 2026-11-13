@@ -14,7 +14,8 @@ import {
 import type { ClipInfo, DemoId, ProjectId, RehearsalView, StepStatus } from '../shared/api.ts';
 import type { Bus, JobContext } from './jobs.ts';
 import {
-  demoDetail, mediaUrl, narrationCacheDir, now, pad, projectSummary, readMeta, readPlan, requireConfig, savePlan,
+  demoDetail, demoDir, listDemos, mediaUrl, narrationCacheDir, now, pad, projectId, projectSummary, readMeta, readPlan,
+  requireConfig, savePlan,
   setState, shotFile, writeJson, writeMeta,
 } from './store.ts';
 
@@ -23,8 +24,8 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 export interface Env {
   bus: Bus;
-  /** Running Target Apps by repo path. */
-  apps: Map<string, TargetApp>;
+  /** Running Target Apps by repo path, with the url/start they were started for. */
+  apps: Map<string, { app: TargetApp; key: string }>;
   /** Pending Repair decisions by demo id. */
   decisions: Map<DemoId, (accept: boolean) => void>;
 }
@@ -50,10 +51,30 @@ export function plannerFor(c: ProjectConfig): Planner {
   return createPlanner(c.planner ?? defaultPlannerConfig(keys), keys);
 }
 
-/** Starts (or reuses) the project's Target App; it keeps running until the Studio stops. */
+/** Starts (or reuses) the project's Target App; it keeps running until the Studio stops or its url/start change. */
 export async function ensureApp(env: Env, repo: string, c: ProjectConfig, log: (l: string) => void): Promise<void> {
-  if (env.apps.has(repo)) return;
-  env.apps.set(repo, await startTargetApp(c.url, c.start, repo, log));
+  const key = JSON.stringify([c.url, c.start ?? '']);
+  const running = env.apps.get(repo);
+  if (running?.key === key) return;
+  if (running) {
+    log('• The Target App settings changed; restarting it');
+    running.app.stop();
+    env.apps.delete(repo);
+  }
+  env.apps.set(repo, { app: await startTargetApp(c.url, c.start, repo, log), key });
+}
+
+/** The config on disk changed: every open view of this project and its Demos is refreshed from it. */
+export function configChanged(env: Env, repo: string): void {
+  env.bus.send({ type: 'project', project: projectSummary(repo) });
+  const pid = projectId(repo);
+  for (const d of listDemos(pid)) {
+    try {
+      env.bus.send({ type: 'demo', demo: demoDetail(pid, demoDir(pid, d.id)) });
+    } catch {
+      // an unreadable Demo is reported when it is opened
+    }
+  }
 }
 
 /** The parent..sha range of a commit; a root commit diffs against the empty tree. */
