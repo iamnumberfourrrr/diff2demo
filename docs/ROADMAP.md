@@ -117,12 +117,49 @@ Demos live in the user directory ([ADR 0007](./adr/0007-studio-demos-in-user-dir
 - Grouped Changes (contiguous range or one diff per commit), the branch control, collapsible cards, the sidebar and two Demo tabs were checked in the browser.
 - Dogfood: `../output/m2.1-dogfood/studio.*`, a 71 s Demo with 9 Steps. The live planner (claude-code) wrote it from this commit, and every Step was filmed on the first try against a second Studio instance with an isolated `DIFF2DEMO_HOME`.
 
+### M2.2: Live Page
+
+Define Steps on the live Target App instead of in forms, with no Playwright or web-development knowledge. The Demo workspace becomes: Live Page in the center (Storyboard behind a toggle), Steps in a collapsible right pane.
+
+| Epic | Acceptance |
+|---|---|
+| **Live Page** ([ADR 0009](./adr/0009-live-page-streamed-from-engine-browser.md)) | Each open Demo shows its Target App streamed from the engine's browser (launch with the Auth Profile, attach, or remote), driven by hand: pointer, wheel, keyboard, copy, paste, and an address bar. It freezes while a filming job runs on that Demo and closes with its tab or after 10 min hidden. A signed-in app that refuses framing works. A launched or remote browser carries the author's locale and timezone and no headless or automation marks, so a live website treats it like a visitor's. |
+| **Start Point** | Every new Demo opens on its Start Point: start path and Auth Profile, plus *Sign in on the Live Page, then save as an Auth Profile* (launch and remote only). Browser source and viewport are shown read-only from the Project config. A planned Demo whose Project already has an Auth Profile skips it. |
+| **Pick** | Arm Pick, hover highlights elements, click one, choose Click / Type into / Choose option / Hover / Highlight / Drag to; the Action is appended to the selected Step with selector and Fingerprint and performed on the Live Page. "Pick on page" on an existing Action re-targets it. The modal picker is removed. |
+| **Off the Plan** | When the Live Page has left the URL where the Plan leaves it, a Pick or Teach offers *Add "Go to <path>" first* or *Replay to here*. *Replay to Step N* is always available. |
+| **Teach** | While Teach is on, clicks (double-clicks as one double click), final field values, option choices, Enter/Escape/Tab/shortcuts, wheel turns of the page (one scroll per direction), drags from one element onto another (not text selections), and address-bar navigation are appended to the selected Step as Actions; a late-appearing next element gets a *Wait until visible* before it. *Next Step* starts an empty Step. |
+| **Step pane** | Steps as an accordion; the selected Step's Actions read as plain language ("Click the **Save** button"), selectors behind *Advanced*. Collapsing leaves a rail of Step numbers. |
+| **Blank Demo** | Create a Demo on a Project with a title only: no Change, no planner. |
+| **Plan without a commit** | Uncommitted work (modified, staged and new files under the project folder; a repository with no commits works) is a Change: the first row of Changes in the Studio, `--uncommitted` in the CLI. A Brief plans a Demo with no Change and no git: the planner reads the Target App's start page as it is now (Studio *Plan from a Brief*, CLI `--brief`). A project in a subfolder of its repository lists only the commits touching that folder. |
+| **Draft Narration** | Per Step and for every empty Step, the planner drafts one Narration line from the Step's Actions and the page. Filming refuses a Step with empty Narration. |
+| **UI SDK** ([ADR 0010](./adr/0010-ui-sdk-behaviors-for-studio-controls.md)) | Every new control above, plus the Plan/Outputs tabs, the Demo menu and the Action kind select, uses UI SDK behaviors in the Storyboard look. |
+
+**Dogfood Demo:** a Blank Demo of the Studio itself, its Steps Taught and Picked on the Live Page of a second Studio instance, Narration drafted, then filmed and rendered.
+
+**Built** (not yet released), verified against a throwaway Target App that signs in with a cookie and sends `X-Frame-Options: DENY`:
+
+- In the Studio UI, driven like an author: a Blank Demo opened on its Start Point; signing in on the Live Page and *Save the sign-in as* wrote an Auth Profile and selected it; Teach turned a hand-made session into `goto /tasks`, `fill #q "milk"`, `press Enter`, `select #status open`, `click` the report button, `waitUntil visible #dl` (the report takes 2 s) and `click #dl`; Pick added *Highlight* on a button; browsing home by hand and then Picking showed *off the Plan*, and *Add "Go to /" first* wrote the `goto` before the click.
+- Filming a Step without Narration was refused with its Step number; *Draft Narration* wrote the line through the claude-code planner.
+- Tests: Teach (including double-click, drag past a card that follows the pointer, a text selection that is not a drag, and merged wheel turns), frames, hover and pick labels, copy, and Replay run against a real headless Chromium (`packages/core/test/live.test.ts`); the launched browser's user agent, `navigator.webdriver`, locale and timezone in `packages/core/test/browser.test.ts`.
+- A website Target App (`examples/live-site/`) with no start command opens even when it answers slowly or with a bot check's error status; a local `url` with nothing answering is still an error.
+- Tests: uncommitted work read as a Change before the first commit and after it, scoped to the project folder, with folder-relative paths (`packages/core/test/change.test.ts`); a subfolder project's commit list (`packages/studio/test/changes.test.ts`).
+
+**Not yet done:** the dogfood Demo.
+
+**Known limits:**
+
+- Off the Plan compares addresses: a single-page app that changes without changing its URL is not detected.
+- Hovering is not taught (Pick adds it). Horizontal scrolling is not taught, and a taught scroll turns the wheel wherever the pointer is when replayed, so a scroll inside a panel may scroll the page instead.
+- A drag is taught onto the element under the pointer at the release, which may be a child of the drop area rather than the area itself.
+- Native `<select>` popups are not part of the page's frames; the Studio shows their options as its own menu.
+- Bot checks that look past the user agent and `navigator.webdriver` (CAPTCHAs, fingerprinting) still stop a launched browser; use attach for those sites.
+
 ### M3: Inputs and Stages
 
 | Epic | Acceptance |
 |---|---|
 | **PR/MR URL** ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)) | GitHub, GitLab, and Bitbucket URLs resolve to the branch fetched into a temporary worktree; planner and start command use that worktree; the worktree is removed afterwards. Preview deployments are ignored. |
-| **Brief** | Create a Demo from a Brief plus the Target App, in both CLI and Studio, with no Change. |
+| **Brief** | Built early in M2.2 (*Plan without a commit*): Studio *Plan from a Brief* and CLI `--brief`, planned from the start page's accessibility snapshot. Left for M3: letting the planner open more pages than the start page. |
 | **Stages** | When a Change touches a surface that cannot be visited directly, the planner proposes a Stage (page plus captured data). The author reviews it in the Studio and commits it to the repository. Storybook story URLs work as Stages with no authoring. `mcp-host/` is replaced by a committed Stage. |
 
 **Dogfood Demo:** the Studio flow of a Stage proposal, reviewed and committed, followed by the Demo that uses it.

@@ -1,4 +1,5 @@
-import type { Action, ClickModifier, Plan, Step, WaitCondition } from '../../shared/api.ts';
+import type { Action, ClickModifier, Fingerprint, Plan, Step, WaitCondition } from '../../shared/api.ts';
+import { appendTaught } from '../../../core/src/plan/taught.ts';
 
 export type ActionKind = Action['action'];
 
@@ -76,14 +77,14 @@ export function changeKind(a: Action, kind: ActionKind): Action {
   return defaultAction(kind, selectorOf(a) ?? '');
 }
 
-/** One-line description for the storyboard notation. */
-export function describeAction(a: Action): string {
+/** One-line technical notation with selectors, for comparing a Repair with what it replaces. */
+export function actionNotation(a: Action): string {
   switch (a.action) {
     case 'goto':
       return `Go to ${a.path}`;
     case 'click': {
       const held = 'modifiers' in a && a.modifiers?.length ? ` [${a.modifiers.map((m) => CLICK_MODIFIER_LABEL[m]).join('+')}]` : '';
-      return `Click ${a.selector}${held}`;
+      return `${a.double ? 'Double-click' : 'Click'} ${a.selector}${held}`;
     }
     case 'hover':
     case 'highlight':
@@ -172,7 +173,78 @@ export function repairRows(before: Step | Action[], after: Step | Action[]): Rep
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const x: Action | undefined = a[i];
     const y: Action | undefined = b[i];
-    rows.push({ was: x && describeAction(x), now: y && describeAction(y) });
+    rows.push({ was: x && actionNotation(x), now: y && actionNotation(y) });
   }
   return rows;
+}
+
+/** The element an Action points at, in the words on screen: Fingerprint name or text, else readable bits of its selector. */
+function elementWords(selector: string | undefined, fp: Fingerprint | undefined): string {
+  const name = fp?.name ?? fp?.text;
+  const role = fp?.role ? ROLE_WORDS[fp.role] ?? fp.role : undefined;
+  if (name) return role ? `the "${name}" ${role}` : `"${name}"`;
+  const sel = selector ?? '';
+  const inner = sel.split(' >>> ').at(-1) ?? sel;
+  const quoted = /(?:name|text)=\\?"([^"\\]+)/.exec(inner)?.[1] ?? /^text=(.+)$/.exec(inner)?.[1];
+  if (quoted) return `"${quoted}"`;
+  const testId = /data-(?:testid|test|qa)="?([^"\]]+)/.exec(inner)?.[1];
+  if (testId) return `the ${testId.replace(/[-_]+/g, ' ')} element`;
+  if (fp?.testId) return `the ${fp.testId.replace(/[-_]+/g, ' ')} element`;
+  return role ? `the ${role}` : 'the element';
+}
+
+const ROLE_WORDS: Record<string, string> = {
+  button: 'button', link: 'link', textbox: 'field', searchbox: 'search field', combobox: 'dropdown', checkbox: 'checkbox',
+  radio: 'option', tab: 'tab', menuitem: 'menu item', heading: 'heading', img: 'image', switch: 'switch', option: 'option',
+};
+
+/** Plain words for an Action, as the author would say it: never a selector when the element has a name. */
+export function describeAction(a: Action): string {
+  const what = 'selector' in a ? elementWords(a.selector, a.fingerprint) : '';
+  switch (a.action) {
+    case 'goto': return `Go to ${a.path}`;
+    case 'click': {
+      const verb = a.double ? 'double-click' : 'click';
+      const held = a.modifiers?.length ? `${a.modifiers.map((m) => CLICK_MODIFIER_LABEL[m]).join('+')}-${verb}` : verb[0]!.toUpperCase() + verb.slice(1);
+      return `${held} ${what}`;
+    }
+    case 'hover': return `Point at ${what}`;
+    case 'highlight': return `Highlight ${what}`;
+    case 'fill': return a.value === '' ? `Clear ${what}` : `Type "${a.value}" into ${what}`;
+    case 'select': return `Choose "${a.value}" in ${what}`;
+    case 'press': return a.selector ? `Press ${a.key} in ${what}` : `Press ${a.key}`;
+    case 'scroll': return a.selector ? `Scroll to ${what}` : `Scroll ${a.by !== undefined && a.by < 0 ? 'up' : 'down'} the page`;
+    case 'drag': return `Drag ${what} onto ${elementWords(a.to, a.toFingerprint)}`;
+    case 'wait': return a.until === 'narration' ? 'Wait for the Narration to finish' : `Wait ${a.seconds ?? 0} s${a.cut ? ', cut from the video' : ''}`;
+    case 'waitUntil': {
+      const cut = a.cut ? ', cut from the video' : '';
+      switch (a.until) {
+        case 'visible': return `Wait until ${elementWords(a.value, undefined)} appears${cut}`;
+        case 'hidden': return `Wait until ${elementWords(a.value, undefined)} disappears${cut}`;
+        case 'text': return `Wait until "${a.value}" appears${cut}`;
+        case 'url': return `Wait until the address contains ${a.value}${cut}`;
+        case 'network-idle': return `Wait until the page settles${cut}`;
+      }
+    }
+  }
+}
+
+/** Appends Actions to a Step (Setup when `step` is -1); a Plan with no Steps gets its first one. Taught continuations merge. */
+export function appendActions(plan: Plan, step: number, actions: Action[]): Plan {
+  if (!actions.length) return plan;
+  if (step < 0) return { ...plan, setup: appendTaught(plan.setup ?? [], actions) };
+  if (!plan.steps.length) return { ...plan, steps: [{ narration: '', actions: appendTaught([], actions) }] };
+  const at = Math.min(step, plan.steps.length - 1);
+  return setActions(plan, at, appendTaught(plan.steps[at].actions, actions));
+}
+
+/** Points an existing Action (its drop target when `field` is 'to') at a picked element. */
+export function retargetAction(plan: Plan, step: number, action: number, field: 'selector' | 'to', selector: string, fingerprint: Fingerprint): Plan {
+  const list = actionsOf(plan, step);
+  const a = list[action];
+  if (!a) return plan;
+  let next: Action = a;
+  if (field === 'to' && a.action === 'drag') next = { ...a, to: selector, toFingerprint: fingerprint };
+  else if (field === 'selector' && 'selector' in a) next = { ...a, selector, fingerprint };
+  return setActions(plan, step, replaceAt(list, action, next));
 }

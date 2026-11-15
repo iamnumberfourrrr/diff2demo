@@ -21,6 +21,8 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
   const needsConfig = project.config === null || project.configError !== undefined;
   const [open, setOpen] = useStoredFlag(`diff2demo.project.${project.id}.expanded`, () => true);
   const [picked, setPicked] = useState<string[]>([]);
+  /** The uncommitted work is picked instead of commits: the two never mix in one Change. */
+  const [uncommittedPicked, setUncommittedPicked] = useState(false);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,6 +30,7 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
   const canPlan = project.config !== null;
   const bodyId = `project-body-${project.id}`;
   const count = picked.length;
+  const uncommitted = detail?.uncommitted ?? [];
 
   function pick(index: number, shift: boolean) {
     const changes = detail?.changes ?? [];
@@ -39,15 +42,18 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
       return;
     }
     setPicked((p) => (p.includes(sha) ? p.filter((s) => s !== sha) : [...p, sha]));
+    setUncommittedPicked(false);
     setAnchor(index);
   }
 
   async function plan() {
     setBusy(true);
     setFailure(null);
+    const h = hint.trim() === '' ? undefined : hint.trim();
     try {
-      const demo = await api.planDemo(project.id, picked, hint.trim() === '' ? undefined : hint.trim());
+      const demo = uncommittedPicked ? await api.planUncommitted(project.id, h) : await api.planDemo(project.id, picked, h);
       setPicked([]);
+      setUncommittedPicked(false);
       setAnchor(null);
       location.hash = demoHref(demo.id);
     } catch (e) {
@@ -97,15 +103,20 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
           <ConfigEditor pid={project.id} config={project.config} profiles={profiles} />
         </details>
 
+        <BriefDemo pid={project.id} disabled={!canPlan} />
+        <BlankDemo pid={project.id} disabled={!canPlan} />
+
         <section className="section" aria-labelledby={`changes-${project.id}`}>
           <h3 id={`changes-${project.id}`}>Changes</h3>
           {detailError && <div className="empty error" role="alert">{detailError}</div>}
           {!detail && !detailError && <div className="skeleton" aria-label="Loading changes" />}
           {detail && !detail.isGit && (
-            <p className="muted">Not a git repository, so there are no changes to plan Demos from.</p>
+            <p className="muted">Not a git repository, so there are no changes to plan Demos from. Plan from a Brief instead.</p>
           )}
-          {detail && detail.isGit && detail.changes.length === 0 && <p className="muted">No recent commits.</p>}
-          {detail && detail.isGit && detail.changes.length > 0 && (
+          {detail && detail.isGit && detail.changes.length === 0 && uncommitted.length === 0 && (
+            <p className="muted">No commits or uncommitted changes in this folder yet.</p>
+          )}
+          {detail && detail.isGit && (detail.changes.length > 0 || uncommitted.length > 0) && (
             <>
               <div className="change-plan">
                 <label className="field grow">
@@ -117,9 +128,13 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
                     onChange={(e) => setHint(e.target.value)}
                   />
                 </label>
-                <button type="button" className="btn" onClick={plan} disabled={busy || !canPlan || count === 0}>
+                <button type="button" className="btn" onClick={plan} disabled={busy || !canPlan || (count === 0 && !uncommittedPicked)}>
                   <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-                  {busy ? 'Planning…' : count === 0 ? 'Plan Demo' : `Plan Demo from ${count} ${count === 1 ? 'commit' : 'commits'}`}
+                  {busy
+                    ? 'Planning…'
+                    : uncommittedPicked
+                      ? 'Plan Demo from uncommitted changes'
+                      : count === 0 ? 'Plan Demo' : `Plan Demo from ${count} ${count === 1 ? 'commit' : 'commits'}`}
                 </button>
               </div>
               {!canPlan && <p className="muted meta">Save the config to plan Demos.</p>}
@@ -132,6 +147,17 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
                 </div>
               )}
               <ul className="changes">
+                {uncommitted.length > 0 && (
+                  <UncommittedRow
+                    files={uncommitted}
+                    selected={uncommittedPicked}
+                    onPick={() => {
+                      setUncommittedPicked(!uncommittedPicked);
+                      setPicked([]);
+                      setAnchor(null);
+                    }}
+                  />
+                )}
                 {detail.changes.map((c, i) => (
                   <ChangeRow
                     key={c.sha}
@@ -162,6 +188,131 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
   );
 }
 
+/** A Demo written by hand on the Live Page: a title, no Change, no planner. */
+function BlankDemo({ pid, disabled }: { pid: ProjectId; disabled: boolean }) {
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      const demo = await api.createBlankDemo(pid, title.trim());
+      setTitle('');
+      location.hash = demoHref(demo.id);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="section blank-demo" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+      <h3>Blank Demo</h3>
+      <p className="muted">Show it once on the Live Page and the Studio writes the Steps. No commits or planner needed.</p>
+      <div className="change-plan">
+        <label className="field grow">
+          <span className="sr-only">Title of the Blank Demo</span>
+          <input className="input" value={title} placeholder="Title, e.g. Exporting a report" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <button type="submit" className="btn" disabled={busy || disabled || title.trim() === ''}>
+          <Plus size={16} strokeWidth={1.75} aria-hidden="true" /> {busy ? 'Creating…' : 'Create Blank Demo'}
+        </button>
+      </div>
+      {disabled && <p className="muted meta">Save the config to create Demos.</p>}
+      {error && <div className="empty error" role="alert">{error}</div>}
+    </form>
+  );
+}
+
+/** A Demo planned from a Brief: what to show, in the author's words, and the Target App as it is now. No git needed. */
+function BriefDemo({ pid, disabled }: { pid: ProjectId; disabled: boolean }) {
+  const [brief, setBrief] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function plan() {
+    setBusy(true);
+    setError(null);
+    try {
+      const demo = await api.planBrief(pid, brief.trim());
+      setBrief('');
+      location.hash = demoHref(demo.id);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="section blank-demo" onSubmit={(e) => { e.preventDefault(); void plan(); }}>
+      <h3>Plan from a Brief</h3>
+      <p className="muted">Say what the Demo should show. The planner opens the Target App as it is now and writes the Steps. No commits needed.</p>
+      <label className="field">
+        <span className="sr-only">Brief: what the Demo should show</span>
+        <textarea
+          className="input"
+          rows={3}
+          value={brief}
+          placeholder="e.g. Sign in, add a task called “Ship the launch post”, then mark it done"
+          onChange={(e) => setBrief(e.target.value)}
+        />
+      </label>
+      <div className="change-plan">
+        <button type="submit" className="btn" disabled={busy || disabled || brief.trim() === ''}>
+          <Plus size={16} strokeWidth={1.75} aria-hidden="true" /> {busy ? 'Planning…' : 'Plan Demo from the Brief'}
+        </button>
+      </div>
+      {disabled && <p className="muted meta">Save the config to plan Demos.</p>}
+      {error && <div className="empty error" role="alert">{error}</div>}
+    </form>
+  );
+}
+
+/** Files of a Change with lines added and removed, folded. */
+function Diffstat({ files }: { files: ChangeInfo['files'] }) {
+  const added = files.reduce((n, f) => n + f.added, 0);
+  const removed = files.reduce((n, f) => n + f.removed, 0);
+  return (
+    <details className="diffstat">
+      <summary>
+        <ChevronRight className="chev" size={14} strokeWidth={1.75} aria-hidden="true" />
+        {files.length} {files.length === 1 ? 'file' : 'files'} · <span className="add">+{added}</span>{' '}
+        <span className="del">−{removed}</span>
+      </summary>
+      <ul>
+        {files.map((f) => (
+          <li key={f.path}>
+            <span className="mono">{f.path}</span> <span className="add">+{f.added}</span>{' '}
+            <span className="del">−{f.removed}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The work not yet committed under the project folder, as one pickable Change. */
+function UncommittedRow({ files, selected, onPick }: { files: ChangeInfo['files']; selected: boolean; onPick: () => void }) {
+  return (
+    <li className={selected ? 'change selected' : 'change'}>
+      <div className="change-head">
+        <button type="button" className="change-pick" aria-pressed={selected} aria-label="Select the uncommitted changes" onClick={onPick}>
+          {selected ? <Check size={14} strokeWidth={2.25} aria-hidden="true" /> : null}
+        </button>
+        <code className="sha-chip">uncommitted</code>
+        <span className="subject">Uncommitted changes</span>
+      </div>
+      <div className="muted meta">
+        Not committed yet · <Diffstat files={files} />
+      </div>
+    </li>
+  );
+}
+
 /** One commit of the Changes list. Shift-click on the pick control selects a range from the last pick. */
 function ChangeRow({
   change,
@@ -174,8 +325,6 @@ function ChangeRow({
   onPick: (shift: boolean) => void;
   demos: DemoSummary[];
 }) {
-  const added = change.files.reduce((n, f) => n + f.added, 0);
-  const removed = change.files.reduce((n, f) => n + f.removed, 0);
   const latest = [...demos].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
   const tone = latest ? stateTone(latest.state) : undefined;
 
@@ -199,22 +348,7 @@ function ChangeRow({
         {latest && <span className={`badge ${tone ?? ''}`}>{DEMO_STATE_LABEL[latest.state]}</span>}
       </div>
       <div className="muted meta">
-        {change.author} · {ago(change.when)} ·{' '}
-        <details className="diffstat">
-          <summary>
-            <ChevronRight className="chev" size={14} strokeWidth={1.75} aria-hidden="true" />
-            {change.files.length} {change.files.length === 1 ? 'file' : 'files'} · <span className="add">+{added}</span>{' '}
-            <span className="del">−{removed}</span>
-          </summary>
-          <ul>
-            {change.files.map((f) => (
-              <li key={f.path}>
-                <span className="mono">{f.path}</span> <span className="add">+{f.added}</span>{' '}
-                <span className="del">−{f.removed}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
+        {change.author} · {ago(change.when)} · <Diffstat files={change.files} />
       </div>
       {latest && (
         <div className="change-demo">

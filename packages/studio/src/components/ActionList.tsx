@@ -1,359 +1,111 @@
 import { ArrowDown, ArrowUp, Crosshair, Plus, Trash2 } from 'lucide-react';
-import type { Action, ClickModifier, Fingerprint, WaitCondition } from '../../shared/api.ts';
-import { ACTION_KINDS, ACTION_LABEL, CLICK_MODIFIERS, CLICK_MODIFIER_LABEL, WAIT_CONDITION_LABEL, changeKind, defaultAction, moveIn, removeAt, replaceAt, selectorOf } from '../lib/plan.ts';
-import { NumberField, TextField } from './Fields.tsx';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
+import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
+import type { Action } from '../../shared/api.ts';
+import { ACTION_KINDS, ACTION_LABEL, changeKind, defaultAction, describeAction, moveIn, removeAt, replaceAt, type ActionKind } from '../lib/plan.ts';
+import { ActionFields } from './ActionFields.tsx';
 import { FailX } from './Marks.tsx';
+
+/** Actions that do not point at an element: added from here; element Actions come from Pick or Teach on the Live Page. */
+const ADDABLE: ActionKind[] = ['wait', 'waitUntil', 'press', 'goto', 'scroll', 'click'];
+const ADD_LABEL: Partial<Record<ActionKind, string>> = {
+  wait: 'Wait', waitUntil: 'Wait until…', press: 'Press a key', goto: 'Go to an address', scroll: 'Scroll the page',
+  click: 'An element Action, by selector',
+};
 
 export interface ActionListProps {
   actions: Action[];
   /** Editing is frozen while a job holds the Demo. */
   locked: boolean;
-  /** Set when the picker cannot run; the reason is shown as the button's title. */
-  pickBlocked?: string;
   selected?: number;
   failed?: number;
   onSelect: (action: number) => void;
   onChange: (next: Action[]) => void;
+  /** "Pick on page": choose this Action's element (or drop target) on the Live Page. */
   onPick: (action: number, field: 'selector' | 'to') => void;
 }
 
-export function ActionList({ actions, locked, pickBlocked, selected, failed, onSelect, onChange, onPick }: ActionListProps) {
+/** A Step's Actions as plain sentences; selectors and other details wait under Advanced. */
+export function ActionList({ actions, locked, selected, failed, onSelect, onChange, onPick }: ActionListProps) {
   return (
     <div className="actions">
+      <h3 className="actions-title">Actions</h3>
+      {actions.length === 0 && (
+        <p className="muted">No Actions yet. Turn on Teach and do it once on the Live Page, or Pick an element.</p>
+      )}
       <ol className="action-list" aria-label="Actions">
         {actions.map((a, j) => (
-          <li
-            key={j}
-            className={['action', selected === j && 'selected'].filter(Boolean).join(' ')}
-            onFocus={() => onSelect(j)}
-          >
+          <li key={j} className={['action', selected === j && 'selected'].filter(Boolean).join(' ')} onFocus={() => onSelect(j)}>
             <header className="action-head">
               <span className="action-num">{j + 1}</span>
-              <select
-                className="select"
-                aria-label={`Kind of Action ${j + 1}`}
-                value={a.action}
-                disabled={locked}
-                onChange={(e) => {
-                  const kind = ACTION_KINDS.find((k) => k === e.target.value);
-                  if (kind) onChange(replaceAt(actions, j, changeKind(a, kind)));
-                }}
-              >
-                {ACTION_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {ACTION_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+              <span className="action-words">{describeAction(a)}</span>
               {failed === j && (
                 <span className="action-failed">
                   <FailX /> Failed here
                 </span>
               )}
               <span className="action-tools">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`Move Action ${j + 1} up`}
-                  disabled={locked || j === 0}
-                  onClick={() => onChange(moveIn(actions, j, -1))}
-                >
+                {'selector' in a && (
+                  <button type="button" className="icon-btn" aria-label={`Pick the element of Action ${j + 1} on the Live Page`} title="Pick on page"
+                    disabled={locked} onClick={() => onPick(j, 'selector')}>
+                    <Crosshair size={16} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className="icon-btn" aria-label={`Move Action ${j + 1} up`} disabled={locked || j === 0}
+                  onClick={() => onChange(moveIn(actions, j, -1))}>
                   <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`Move Action ${j + 1} down`}
-                  disabled={locked || j === actions.length - 1}
-                  onClick={() => onChange(moveIn(actions, j, 1))}
-                >
+                <button type="button" className="icon-btn" aria-label={`Move Action ${j + 1} down`} disabled={locked || j === actions.length - 1}
+                  onClick={() => onChange(moveIn(actions, j, 1))}>
                   <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`Remove Action ${j + 1}`}
-                  disabled={locked}
-                  onClick={() => onChange(removeAt(actions, j))}
-                >
+                <button type="button" className="icon-btn" aria-label={`Remove Action ${j + 1}`} disabled={locked}
+                  onClick={() => onChange(removeAt(actions, j))}>
                   <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </span>
             </header>
-            <ActionFields
-              action={a}
-              locked={locked}
-              pickBlocked={pickBlocked}
-              onChange={(next) => onChange(replaceAt(actions, j, next))}
-              onPick={(field) => onPick(j, field)}
-            />
+            <Collapsible className="advanced">
+              <CollapsibleTrigger className="link-btn">Advanced</CollapsibleTrigger>
+              <CollapsiblePanel className="advanced-body">
+                <Select
+                  value={a.action}
+                  disabled={locked}
+                  onValueChange={(kind) => {
+                    const k = ACTION_KINDS.find((x) => x === kind);
+                    if (k) onChange(replaceAt(actions, j, changeKind(a, k)));
+                  }}
+                >
+                  <div className="field">
+                    <SelectLabel>Kind</SelectLabel>
+                    <SelectTrigger className="select ui-select"><SelectValue /></SelectTrigger>
+                  </div>
+                  <SelectContent className="menu">
+                    {ACTION_KINDS.map((k) => (
+                      <SelectItem key={k} value={k} className="menu-item">{ACTION_LABEL[k]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <ActionFields action={a} locked={locked} onChange={(next) => onChange(replaceAt(actions, j, next))} onPick={(field) => onPick(j, field)} />
+              </CollapsiblePanel>
+            </Collapsible>
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        className="btn small"
-        disabled={locked}
-        onClick={() => onChange([...actions, defaultAction('click')])}
-      >
-        <Plus size={16} strokeWidth={1.75} aria-hidden="true" /> Add Action
-      </button>
+      <Menu onAction={(kind) => {
+        const k = ADDABLE.find((x) => x === kind);
+        if (k) onChange([...actions, defaultAction(k)]);
+      }}>
+        <MenuTrigger className="btn small" disabled={locked}>
+          <Plus size={16} strokeWidth={1.75} aria-hidden="true" /> Add Action
+        </MenuTrigger>
+        <MenuContent className="menu" side="bottom" align="start" sideOffset={4}>
+          {ADDABLE.map((k) => (
+            <MenuItem key={k} value={k} className="menu-item">{ADD_LABEL[k]}</MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
     </div>
   );
-}
-
-function ActionFields({
-  action: a,
-  locked,
-  pickBlocked,
-  onChange,
-  onPick,
-}: {
-  action: Action;
-  locked: boolean;
-  pickBlocked?: string;
-  onChange: (next: Action) => void;
-  onPick: (field: 'selector' | 'to') => void;
-}) {
-  const pick = (field: 'selector' | 'to') => (
-    <button
-      type="button"
-      className="btn small"
-      disabled={locked || pickBlocked !== undefined}
-      title={pickBlocked}
-      onClick={() => onPick(field)}
-    >
-      <Crosshair size={16} strokeWidth={1.75} aria-hidden="true" /> Pick on page
-    </button>
-  );
-  const selector = (
-    <div className="selector-row">
-      <TextField
-        label="Selector"
-        mono
-        value={selectorOf(a) ?? ''}
-        disabled={locked}
-        onChange={(v) => {
-          if ('selector' in a) onChange({ ...a, selector: v });
-        }}
-      />
-      {pick('selector')}
-      <FingerprintLine action={a} />
-    </div>
-  );
-
-  switch (a.action) {
-    case 'goto':
-      return (
-        <TextField
-          label="Path"
-          mono
-          value={a.path}
-          disabled={locked}
-          onChange={(path) => onChange({ ...a, path })}
-        />
-      );
-    case 'click':
-      return (
-        <>
-          {selector}
-          <ModifierField
-            modifiers={'modifiers' in a ? (a.modifiers ?? []) : []}
-            locked={locked}
-            onChange={(modifiers) => onChange({ ...a, modifiers: modifiers.length ? modifiers : undefined })}
-          />
-        </>
-      );
-    case 'hover':
-    case 'highlight':
-      return selector;
-    case 'fill':
-    case 'select':
-      return (
-        <>
-          {selector}
-          <TextField
-            label={a.action === 'fill' ? 'Value' : 'Option'}
-            value={a.value}
-            disabled={locked}
-            onChange={(value) => onChange({ ...a, value })}
-          />
-        </>
-      );
-    case 'press':
-      return (
-        <TextField
-          label="Key"
-          mono
-          value={a.key}
-          disabled={locked}
-          placeholder="Enter"
-          onChange={(key) => onChange({ ...a, key })}
-        />
-      );
-    case 'scroll':
-      return (
-        <div className="selector-row">
-          <TextField
-            label="Selector (optional)"
-            mono
-            value={a.selector ?? ''}
-            disabled={locked}
-            onChange={(v) => onChange({ ...a, selector: v === '' ? undefined : v })}
-          />
-          {pick('selector')}
-          <NumberField
-            label="By (px)"
-            value={a.by}
-            disabled={locked}
-            step={50}
-            onChange={(by) => onChange({ ...a, by })}
-          />
-        </div>
-      );
-    case 'drag':
-      return (
-        <>
-          {selector}
-          <div className="selector-row">
-            <TextField
-              label="Drop target"
-              mono
-              value={a.to}
-              disabled={locked}
-              onChange={(to) => onChange({ ...a, to })}
-            />
-            {pick('to')}
-          </div>
-        </>
-      );
-    case 'wait': {
-      const narration = a.until === 'narration';
-      return (
-        <>
-          <div className="selector-row">
-            <label className="field">
-              <span>Pause</span>
-              <select
-                className="select"
-                value={narration ? 'narration' : 'seconds'}
-                disabled={locked}
-                onChange={(e) =>
-                  onChange(
-                    e.target.value === 'narration'
-                      ? { action: 'wait', until: 'narration' }
-                      : { action: 'wait', seconds: 1 },
-                  )
-                }
-              >
-                <option value="seconds">For a number of seconds</option>
-                <option value="narration">Until the Narration ends</option>
-              </select>
-            </label>
-            {!narration && (
-              <NumberField
-                label="Seconds"
-                value={a.seconds}
-                min={0}
-                step={0.5}
-                disabled={locked}
-                onChange={(seconds) => onChange({ action: 'wait', seconds, ...(a.cut && { cut: true }) })}
-              />
-            )}
-          </div>
-          {!narration && <CutField cut={a.cut} locked={locked} onChange={(cut) => onChange({ ...a, cut })} />}
-        </>
-      );
-    }
-    case 'waitUntil': {
-      const needsValue = a.until !== 'network-idle';
-      const valueLabel = a.until === 'text' ? 'Text' : a.until === 'url' ? 'URL part' : 'Selector';
-      return (
-        <>
-          <div className="selector-row">
-            <label className="field">
-              <span>Until</span>
-              <select
-                className="select"
-                value={a.until}
-                disabled={locked}
-                onChange={(e) => {
-                  const until = e.target.value as WaitCondition;
-                  const { value: _, ...rest } = a;
-                  onChange(until === 'network-idle' ? { ...rest, until } : { ...a, until, value: a.value ?? '' });
-                }}
-              >
-                {(Object.keys(WAIT_CONDITION_LABEL) as WaitCondition[]).map((c) => (
-                  <option key={c} value={c}>{WAIT_CONDITION_LABEL[c]}</option>
-                ))}
-              </select>
-            </label>
-            <NumberField
-              label="Give up after (s)"
-              value={a.timeout}
-              min={1}
-              step={5}
-              disabled={locked}
-              onChange={(timeout) => onChange({ ...a, timeout })}
-            />
-          </div>
-          {needsValue && (
-            <TextField
-              label={valueLabel}
-              mono={a.until !== 'text'}
-              value={a.value ?? ''}
-              placeholder={a.until === 'text' ? 'Report ready' : a.until === 'url' ? '/reports/' : '[data-testid=results]'}
-              disabled={locked}
-              onChange={(value) => onChange({ ...a, value })}
-            />
-          )}
-          <CutField cut={a.cut} locked={locked} onChange={(cut) => onChange({ ...a, cut })} />
-        </>
-      );
-    }
-  }
-}
-
-/** Whether a wait is left out of the video: the Target App keeps working, the viewer sees it jump ahead. */
-function CutField({ cut, locked, onChange }: { cut: boolean | undefined; locked: boolean; onChange: (cut: boolean | undefined) => void }) {
-  return (
-    <label className="check">
-      <input type="checkbox" checked={cut === true} disabled={locked} onChange={(e) => onChange(e.target.checked || undefined)} />
-      Cut the wait from the video
-    </label>
-  );
-}
-
-/** Held while clicking (Cmd/Ctrl-click, Shift-click): none set is a plain click. */
-function ModifierField({ modifiers, locked, onChange }: { modifiers: ClickModifier[]; locked: boolean; onChange: (modifiers: ClickModifier[]) => void }) {
-  return (
-    <div className="field pair" role="group" aria-label="Modifier keys held while clicking">
-      <span>Modifiers</span>
-      <div>
-        {CLICK_MODIFIERS.map((m) => (
-          <label key={m} className="check">
-            <input
-              type="checkbox"
-              checked={modifiers.includes(m)}
-              disabled={locked}
-              onChange={(e) => onChange(e.target.checked ? [...modifiers, m] : modifiers.filter((x) => x !== m))}
-            />
-            <span>{CLICK_MODIFIER_LABEL[m]}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** The element's Fingerprint, shown so the user can tell which element the selector means. */
-function FingerprintLine({ action }: { action: Action }) {
-  if (!('selector' in action)) return null;
-  const fp: Fingerprint | undefined = action.fingerprint;
-  if (!fp) return <p className="fingerprint muted">No Fingerprint yet. Pick the element on the page.</p>;
-  const name = fp.name ?? fp.text;
-  const label = [fp.role, name !== undefined && `"${name}"`, fp.testId !== undefined && `testid ${fp.testId}`, `<${fp.tag}>`]
-    .filter(Boolean)
-    .join(' ');
-  return <p className="fingerprint">Fingerprint: {label}</p>;
 }

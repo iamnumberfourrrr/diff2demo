@@ -1,11 +1,16 @@
 import type {
+  Action,
   ApiError,
   AuthProfileInfo,
   ClipInfo,
   DemoDetail,
   DemoSummary,
   Job,
-  PickerFrame,
+  LiveInput,
+  LivePageView,
+  LiveResult,
+  LiveTarget,
+  PickVerb,
   Plan,
   ProjectConfigDTO,
   ProjectDetail,
@@ -91,6 +96,10 @@ export const api = {
     request<ProjectSummary>('PUT', `/api/projects/${pid}/config`, config),
   planDemo: (pid: string, shas: string[], hint?: string) =>
     request<DemoSummary>('POST', `/api/projects/${pid}/demos`, hint ? { shas, hint } : { shas }),
+  planUncommitted: (pid: string, hint?: string) =>
+    request<DemoSummary>('POST', `/api/projects/${pid}/demos`, hint ? { uncommitted: true, hint } : { uncommitted: true }),
+  planBrief: (pid: string, brief: string) => request<DemoSummary>('POST', `/api/projects/${pid}/demos`, { brief }),
+  createBlankDemo: (pid: string, title: string) => request<DemoSummary>('POST', `/api/projects/${pid}/demos`, { title }),
   gitSwitch: (pid: string, branch: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/switch`, { branch }),
   gitFetch: (pid: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/fetch`),
   gitPull: (pid: string) => request<ProjectDetail>('POST', `/api/projects/${pid}/git/pull`),
@@ -99,6 +108,11 @@ export const api = {
   savePlan: (did: string, plan: Plan) => request<DemoDetail>('PUT', `/api/demos/${did}/plan`, plan),
   setAuthProfile: (did: string, name: string | null) =>
     request<DemoDetail>('PUT', `/api/demos/${did}/auth-profile`, { name }),
+  setStartPoint: (did: string, authProfile: string | null) =>
+    request<DemoDetail>('PUT', `/api/demos/${did}/start-point`, { authProfile }),
+  /** One planner-written line per Step (default: every Step with empty Narration); the caller writes them into the Plan. */
+  draftNarration: (did: string, plan: Plan, steps?: number[]) =>
+    request<{ narrations: { step: number; text: string }[] }>('POST', `/api/demos/${did}/narration`, steps ? { plan, steps } : { plan }),
   removeDemo: (did: string) => request<unknown>('DELETE', `/api/demos/${did}`),
   /** Films these Steps (default: every Step without a fresh Take). */
   record: (did: string, steps?: number[]) => request<Job>('POST', `/api/demos/${did}/record`, steps ? { steps } : {}),
@@ -106,12 +120,21 @@ export const api = {
     request<DemoDetail>('POST', `/api/demos/${did}/repair`, { accept }),
   synthesizeVoice: (did: string, step: number) => request<ClipInfo>('POST', `/api/demos/${did}/voice/${step}`),
   render: (did: string) => request<Job>('POST', `/api/demos/${did}/render`),
-  openPicker: (did: string, step: number, action: number, field?: 'selector' | 'to') =>
-    request<PickerFrame>('POST', `/api/demos/${did}/picker`, field ? { step, action, field } : { step, action }),
-  pickPoint: (sid: string, x: number, y: number) => request<PickerFrame>('POST', `/api/picker/${sid}/pick`, { x, y }),
-  applyPick: (sid: string, selector?: string) =>
-    request<DemoDetail>('POST', `/api/picker/${sid}/apply`, selector === undefined ? {} : { selector }),
-  closePicker: (sid: string) => request<unknown>('DELETE', `/api/picker/${sid}`),
+
+  openLive: (did: string) => request<LivePageView>('POST', `/api/live/${did}`),
+  closeLive: (did: string) => request<unknown>('DELETE', `/api/live/${did}`),
+  liveInput: (did: string, events: LiveInput[]) => request<LiveResult>('POST', `/api/live/${did}/input`, { events }),
+  liveChoose: (did: string, value: string) => request<LiveResult>('POST', `/api/live/${did}/choose`, { value }),
+  liveNavigate: (did: string, to: string) => request<LiveResult>('POST', `/api/live/${did}/navigate`, { to }),
+  liveTeach: (did: string, on: boolean) => request<LiveResult>('POST', `/api/live/${did}/teach`, { on }),
+  liveHover: (did: string, x: number, y: number) => request<LiveTarget | null>('POST', `/api/live/${did}/hover`, { x, y }),
+  livePick: (did: string, x: number, y: number) => request<LiveTarget>('POST', `/api/live/${did}/pick`, { x, y }),
+  liveCopy: (did: string) => request<{ text: string }>('POST', `/api/live/${did}/copy`),
+  liveAct: (did: string, verb: PickVerb, o: { value?: string; to?: { x: number; y: number } } = {}) =>
+    request<{ action: Action; url: string }>('POST', `/api/live/${did}/act`, { verb, ...o }),
+  liveReplay: (did: string, plan: Plan, step: number, action: number) =>
+    request<LivePageView>('POST', `/api/live/${did}/replay`, { plan, step, action }),
+  saveLiveAuthProfile: (did: string, name: string) => request<DemoDetail>('POST', `/api/live/${did}/auth-profile`, { name }),
 
   jobs: () => request<Job[]>('GET', '/api/jobs'),
   cancelJob: (id: string) => request<Job>('POST', `/api/jobs/${id}/cancel`),

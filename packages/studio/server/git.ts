@@ -1,10 +1,71 @@
-// A project's git repository: its state for the Project card, and the actions that move it (switch, fetch, pull).
+// A project's git repository: its Changes (commits and uncommitted work) and state for the Project card, and the
+// actions that move it (switch, fetch, pull).
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
-import type { GitBranch, GitState } from '../shared/api.ts';
+import { orderedCommits, uncommittedFiles } from '@diff2demo/core';
+import type { ChangeInfo, GitBranch, GitState } from '../shared/api.ts';
 import { HttpError } from './http.ts';
 
 const run = promisify(execFile);
+
+/**
+ * Whether the folder is in a git work tree: its own, or a parent's (a project in a monorepo's subfolder).
+ * `.git` may be a file (worktrees, submodules), so existence is the test.
+ */
+export function insideGit(dir: string): boolean {
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    if (existsSync(path.join(d, '.git'))) return true;
+    if (path.dirname(d) === d) return false;
+  }
+}
+
+/** Recent commits touching the project folder, newest first; none in a repository without commits yet. */
+export async function listChanges(repo: string, limit: number): Promise<ChangeInfo[]> {
+  if (!insideGit(repo) || (await gitOrNull(repo, ['rev-parse', '--verify', '--quiet', 'HEAD'])) === null) return [];
+  // Only commits touching the project folder, with paths relative to it: a monorepo's subfolder is its own project.
+  const { stdout } = await run(
+    'git',
+    ['-C', repo, 'log', '-n', String(limit), '--no-merges', '--numstat', '--relative', '--format=%x1e%H%x1f%s%x1f%an%x1f%aI', '--', '.'],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return stdout
+    .split('\x1e')
+    .slice(1)
+    .map((chunk) => {
+      const [head = '', ...rest] = chunk.split('\n');
+      const [sha = '', subject = '', author = '', when = ''] = head.split('\x1f');
+      const files = rest
+        .filter((l) => l.trim())
+        .map((l) => {
+          const [a = '', r = '', ...p] = l.split('\t');
+          return { path: p.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 };
+        });
+      return { sha, subject, author, when, files };
+    });
+}
+
+/** Work not yet committed under the project folder; none outside git. */
+export function listUncommitted(repo: string): ChangeInfo['files'] {
+  return insideGit(repo) ? uncommittedFiles(repo) : [];
+}
+
+/** Full shas of a Change's commits (oldest first) and its name: the commit's subject, or "N commits: <newest subject>". 400 when one is not a commit. */
+export async function resolveChange(repo: string, revs: string[]): Promise<{ shas: string[]; subject: string }> {
+  for (const rev of revs) {
+    if (!/^[0-9a-f]{4,40}$/i.test(rev)) throw new HttpError(400, '"shas" must be commit ids (4–40 hex characters)');
+  }
+  let shas: string[];
+  try {
+    shas = orderedCommits(repo, revs);
+  } catch (e) {
+    throw new HttpError(400, e instanceof Error ? e.message : String(e));
+  }
+  const { stdout } = await run('git', ['-C', repo, 'log', '-1', '--format=%s', shas[shas.length - 1]!]);
+  const newest = stdout.trim();
+  return { shas, subject: shas.length === 1 ? newest : `${shas.length} commits: ${newest}` };
+}
 
 /** Runs git in `repo`. Never prompts for credentials (the Studio has no terminal to answer). */
 async function git(repo: string, args: string[]): Promise<string> {

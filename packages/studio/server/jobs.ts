@@ -51,10 +51,16 @@ export class Queue {
   private readonly jobs: Job[] = [];
   private readonly runners = new Map<string, Runner>();
   private readonly aborts = new Map<string, AbortController>();
+  private readonly listeners = new Set<(job: Job) => void>();
   private readonly bus: Bus;
 
   constructor(bus: Bus) {
     this.bus = bus;
+  }
+
+  /** Called with a job each time its state or progress changes. */
+  onChange(cb: (job: Job) => void): void {
+    this.listeners.add(cb);
   }
 
   list(): Job[] {
@@ -91,6 +97,7 @@ export class Queue {
 
   private emit(job: Job): void {
     this.bus.send({ type: 'job', job });
+    for (const cb of this.listeners) cb(job);
   }
 
   private finish(job: Job, state: Job['state'], error?: string): void {

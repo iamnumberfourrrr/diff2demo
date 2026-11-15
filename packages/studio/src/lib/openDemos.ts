@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { api } from '../api/client.ts';
 
 /** Demos open as tabs in this browser, in tab order. Kept in localStorage so the tabs survive a reload. */
 const KEY = 'diff2demo.openDemos';
@@ -38,7 +39,8 @@ export function openDemo(did: string): void {
   if (!tabs.includes(did)) write([...tabs, did]);
 }
 
-/** Close a Demo's tab. */
+/** Close a Demo's tab, and with it the Demo's Live Page. */
 export function closeDemo(did: string): void {
   if (tabs.includes(did)) write(tabs.filter((id) => id !== did));
+  void api.closeLive(did).catch(() => {});
 }

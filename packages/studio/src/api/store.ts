@@ -1,6 +1,6 @@
 import { closeDemo } from '../lib/openDemos.ts';
 import { useEffect, useSyncExternalStore } from 'react';
-import type { DemoDetail, DemoSummary, Job, ProjectDetail, ProjectSummary, ServerEvent } from '../../shared/api.ts';
+import type { DemoDetail, DemoSummary, Job, LivePageView, ProjectDetail, ProjectSummary, ServerEvent } from '../../shared/api.ts';
 import { api, failureOf, type Failure } from './client.ts';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
@@ -15,6 +15,8 @@ interface Store {
   jobs: Job[] | null;
   jobsError: Failure | null;
   connection: Connection;
+  /** The Live Page of each Demo that has one, as last reported. */
+  lives: ReadonlyMap<string, LivePageView>;
 }
 
 const LOG_LIMIT = 200;
@@ -29,6 +31,7 @@ let store: Store = {
   jobs: null,
   jobsError: null,
   connection: 'connecting',
+  lives: new Map(),
 };
 const listeners = new Set<() => void>();
 
@@ -84,6 +87,7 @@ export function putDemo(demo: DemoDetail): void {
     projectId: demo.projectId,
     title: demo.title,
     change: demo.change,
+    brief: demo.brief,
     state: demo.state,
     updatedAt: demo.updatedAt,
     steps: demo.steps,
@@ -95,6 +99,10 @@ export function dropDemo(did: string): void {
   const projects = store.projects?.map((p) => ({ ...p, demos: p.demos.filter((d) => d.id !== did) }));
   commit({ demos: without(store.demos, did), projects: projects ?? store.projects });
   closeDemo(did);
+}
+
+export function putLive(live: LivePageView): void {
+  commit({ lives: new Map(store.lives).set(live.demoId, live) });
 }
 
 export function putJob(job: Job): void {
@@ -189,6 +197,9 @@ function apply(event: ServerEvent): void {
     case 'log':
       appendLog(event.jobId, event.line);
       return;
+    case 'live':
+      putLive(event.live);
+      return;
   }
 }
 
@@ -262,4 +273,8 @@ export function useDemo(did: string): { demo: DemoDetail | undefined; error: Fai
     void loadDemo(did);
   }, [did]);
   return { demo, error };
+}
+
+export function useLive(did: string): LivePageView | null {
+  return useSyncExternalStore(subscribe, () => store.lives.get(did) ?? null);
 }

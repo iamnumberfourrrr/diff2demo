@@ -10,7 +10,6 @@ import {
   defaultPlannerConfig,
   loadConfig,
   loadKeys,
-  orderedCommits,
   userDir,
   validatePlan,
   loadTakes,
@@ -34,7 +33,7 @@ import type {
   TakeView,
 } from '../shared/api.ts';
 import { HttpError } from './http.ts';
-import { gitState } from './git.ts';
+import { gitState, insideGit, listChanges, listUncommitted } from './git.ts';
 
 const run = promisify(execFile);
 
@@ -42,7 +41,9 @@ export interface DemoMeta {
   id: DemoId;
   projectId: ProjectId;
   title: string;
-  change?: { shas: string[]; subject: string };
+  change?: { shas: string[]; subject: string; uncommitted?: true };
+  /** The Brief it was planned from, when there was no Change. */
+  brief?: string;
   state: DemoState;
   updatedAt: string;
   error?: string;
@@ -55,6 +56,8 @@ export interface DemoMeta {
   outputs?: string[];
   /** Auth Profile for this Demo, overriding the project config's. */
   authProfile?: string;
+  /** False until the author confirms the Start Point. Absent on Demos made before Start Points existed: they count as set. */
+  startPointSet?: boolean;
 }
 
 export function studioDir(): string {
@@ -235,7 +238,7 @@ export function recoverInterrupted(): number {
 
 export function readPlan(dir: string): Plan | undefined {
   const file = path.join(dir, 'plan.json');
-  return existsSync(file) ? validatePlan(readJsonFile(file)) : undefined;
+  return existsSync(file) ? validatePlan(readJsonFile(file), { draft: true }) : undefined;
 }
 
 export function savePlan(dir: string, plan: Plan): void {
@@ -273,6 +276,7 @@ export function demoSummary(pid: ProjectId, dir: string, meta: DemoMeta): DemoSu
     projectId: pid,
     title: meta.title,
     change: changeOf(meta.change),
+    ...(meta.brief && { brief: meta.brief }),
     state: demoState(meta, takes),
     updatedAt: meta.updatedAt,
     steps: plan?.steps.length ?? 0,
@@ -307,7 +311,7 @@ export function projectSummary(repo: string): ProjectSummary {
     id: pid,
     name: path.basename(repo),
     path: repo,
-    isGit: existsSync(path.join(repo, '.git')),
+    isGit: insideGit(repo),
     config,
     configError: error,
     demos: listDemos(pid),
@@ -319,47 +323,9 @@ export async function projectDetail(repo: string, limit: number): Promise<Projec
   return {
     ...summary,
     changes: await listChanges(repo, limit),
+    uncommitted: listUncommitted(repo),
     git: summary.isGit ? await gitState(repo) : null,
   };
-}
-
-export async function listChanges(repo: string, limit: number): Promise<ChangeInfo[]> {
-  if (!existsSync(path.join(repo, '.git'))) return [];
-  const { stdout } = await run(
-    'git',
-    ['-C', repo, 'log', '-n', String(limit), '--no-merges', '--numstat', '--format=%x1e%H%x1f%s%x1f%an%x1f%aI'],
-    { maxBuffer: 64 * 1024 * 1024 },
-  );
-  return stdout
-    .split('\x1e')
-    .slice(1)
-    .map((chunk) => {
-      const [head = '', ...rest] = chunk.split('\n');
-      const [sha = '', subject = '', author = '', when = ''] = head.split('\x1f');
-      const files = rest
-        .filter((l) => l.trim())
-        .map((l) => {
-          const [a = '', r = '', ...p] = l.split('\t');
-          return { path: p.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 };
-        });
-      return { sha, subject, author, when, files };
-    });
-}
-
-/** Full shas of a Change's commits (oldest first) and its name: the commit's subject, or "N commits: <newest subject>". 400 when one is not a commit. */
-export async function resolveChange(repo: string, revs: string[]): Promise<{ shas: string[]; subject: string }> {
-  for (const rev of revs) {
-    if (!/^[0-9a-f]{4,40}$/i.test(rev)) throw new HttpError(400, '"shas" must be commit ids (4–40 hex characters)');
-  }
-  let shas: string[];
-  try {
-    shas = orderedCommits(repo, revs);
-  } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : String(e));
-  }
-  const { stdout } = await run('git', ['-C', repo, 'log', '-1', '--format=%s', shas[shas.length - 1]!]);
-  const newest = stdout.trim();
-  return { shas, subject: shas.length === 1 ? newest : `${shas.length} commits: ${newest}` };
 }
 
 // ---- demo detail ----
@@ -437,6 +403,7 @@ export function demoDetail(pid: ProjectId, dir: string): DemoDetail {
       authProfile: meta.authProfile ?? config?.authProfile,
     },
     viewport: config?.viewport ?? DEFAULTS.viewport,
+    startPointSet: meta.startPointSet ?? true,
     error: meta.error,
   };
   if (meta.timeline) detail.timeline = meta.timeline;

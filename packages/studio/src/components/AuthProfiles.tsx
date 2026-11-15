@@ -15,7 +15,7 @@ export function AuthProfiles({
 }) {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
-  const [pending, setPending] = useState<{ loginId: string; name: string } | null>(null);
+  const [pending, setPending] = useState<{ loginId: string; name: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -25,7 +25,7 @@ export function AuthProfiles({
     setFailure(null);
     try {
       const { loginId } = await api.startLogin(name.trim(), url.trim());
-      setPending({ loginId, name: name.trim() });
+      setPending({ loginId, name: name.trim(), url: url.trim() });
     } catch (err) {
       setFailure(failureOf(err));
     } finally {
@@ -84,7 +84,7 @@ export function AuthProfiles({
         <div className="banner run" role="status">
           <div>
             <strong>A browser window is open on this machine.</strong>
-            <span>Sign in to {pending.name} there, then come back and press Finish.</span>
+            <span>Sign in to <span className="mono">{pending.url}</span> there, then come back and press Finish to save it as “{pending.name}”.</span>
           </div>
           <button type="button" className="btn primary" onClick={finishSignIn} disabled={busy}>
             Finish sign-in
@@ -108,7 +108,7 @@ export function AuthProfiles({
           </label>
           <button type="submit" className="btn" disabled={busy || name.trim() === '' || url.trim() === ''}>
             <LogIn size={16} strokeWidth={1.75} aria-hidden="true" />
-            Open browser to sign in
+            {busy ? 'Opening the browser…' : 'Open browser to sign in'}
           </button>
         </form>
       )}

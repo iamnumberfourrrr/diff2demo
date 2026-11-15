@@ -7,7 +7,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import {
   CONFIG_FILE, DEFAULT_VOICE, RecordingFailed, configPath, detectProject, displayPath, loadConfig,
-  loginProfile, produce, writeConfig,
+  openLogin, produce, writeConfig,
 } from '@diff2demo/core';
 import type { BrowserSourceId, PlannerProviderId, ProjectConfig, VoiceProviderId } from '@diff2demo/core';
 import { startStudio } from '@diff2demo/studio/server';
@@ -15,9 +15,10 @@ import { startStudio } from '@diff2demo/studio/server';
 const HELP = `diff2demo: turn a Change into a narrated Demo.
 
 Usage
-  diff2demo [render] [--range main...HEAD | --plan file.plan.json] [--out demos/feature.mp4] [--retake 2,5] [options]
+  diff2demo [render] [--range main...HEAD | --uncommitted | --brief TEXT | --plan file.plan.json] [--out demos/feature.mp4] [--retake 2,5] [options]
                                                                          films each Step without a fresh Take (kept in <out>.takes/), then writes the Demo
-  diff2demo plan     [--range main...HEAD] [--out demos/feature.mp4]     write <out>.plan.json only
+  diff2demo plan     [--range main...HEAD | --uncommitted | --brief TEXT] [--out demos/feature.mp4]   write <out>.plan.json only
+                     --uncommitted: the work not yet committed; --brief: what to show, planned from the app as it is (no git needed)
   diff2demo init     [--yes] [--force]                                   write ${CONFIG_FILE}
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
   diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
@@ -41,6 +42,8 @@ const { values: o, positionals } = parseArgs({
   options: {
     repo: { type: 'string', default: '.' },
     range: { type: 'string' },
+    uncommitted: { type: 'boolean', default: false },
+    brief: { type: 'string' },
     plan: { type: 'string' },
     out: { type: 'string', default: 'demo.mp4' },
     retake: { type: 'string' },
@@ -108,9 +111,12 @@ async function render(command: 'render' | 'plan') {
     if (!Number.isInteger(n) || n < 1) throw new Error(`--retake takes Step numbers, e.g. 2,5 (not "${s}")`);
     return n - 1;
   });
+  const sources = [o.plan && '--plan', o.range && '--range', o.uncommitted && '--uncommitted', o.brief !== undefined && '--brief'].filter(Boolean);
+  if (sources.length > 1) throw new Error(`Use one of ${sources.join(', ')}: each says what to plan from`);
+  if (o.brief !== undefined && !o.brief.trim()) throw new Error('--brief needs what the Demo should show');
   const r = await produce({
-    repo, config: settings(), out: path.resolve(o.out), planFile: o.plan, range: o.range, hint: o.hint, log, retake,
-    stopAfter: command === 'plan' ? 'plan' : undefined,
+    repo, config: settings(), out: path.resolve(o.out), planFile: o.plan, range: o.range, uncommitted: o.uncommitted,
+    brief: o.brief?.trim(), hint: o.hint, log, retake, stopAfter: command === 'plan' ? 'plan' : undefined,
   });
   log(`✓ Plan     ${displayPath(r.planFile)}`);
   if (r.reportFile) log(`✓ Report   ${displayPath(r.reportFile)}`);
@@ -142,11 +148,12 @@ async function init() {
 async function authLogin(name: string) {
   const url = o.url ?? loadConfig(repo)?.url;
   if (!url) throw new Error('auth login needs --url (or a config with "url")');
+  const win = await openLogin(name, url);
   log(`Sign in to ${url} in the browser window, then press Enter here (or close the window).`);
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const done = rl.question('').then(() => {});
-  const file = await loginProfile(name, url, done);
+  await Promise.race([rl.question(''), win.closed]);
   rl.close();
+  const file = await win.save();
   log(`✓ Auth Profile "${name}" saved to ${file}`);
 }
 

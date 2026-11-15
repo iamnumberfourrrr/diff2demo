@@ -50,6 +50,10 @@ _Avoid_: Locator, signature, selector
 Actions run before filming begins to bring the Target App into the starting state; never narrated or shown.
 _Avoid_: Pre-steps, fixtures, before-hook
 
+**Start Point**:
+Where a Demo begins and as whom: its start path and its Auth Profile, shared by the Live Page and filming.
+_Avoid_: Setup (that is the unfilmed Actions), start screen, session setup
+
 **Narration**:
 The spoken text of a Step.
 _Avoid_: Say, voiceover text, caption
@@ -99,3 +103,15 @@ _Avoid_: Dashboard, editor, app
 **Project**:
 A repository registered with the Studio, together with its config, its Changes, and the Demos made from them.
 _Avoid_: Repo (in the UI), workspace, app
+
+**Live Page**:
+The Target App open inside the Studio and driven by hand, in the same browser and signed-in identity that filming uses.
+_Avoid_: Live view, preview, browser, session, iframe
+
+**Pick**:
+Choosing an element on the Live Page to be the target of an Action.
+_Avoid_: Select, inspect, locate
+
+**Teach**:
+A Live Page mode in which what the author does by hand is written into the selected Step as Actions.
+_Avoid_: Record, capture, codegen

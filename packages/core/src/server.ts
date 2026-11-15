@@ -14,13 +14,27 @@ async function responds(url: string): Promise<boolean> {
 
 export interface TargetApp { started: boolean; stop(): void }
 
-/** Reuses an app already answering at `url`; otherwise runs `start` (in its own process group) and waits up to `timeoutS`. */
+/** A URL served from this machine, which only a start command (or the author) can bring up. */
+function isLocal(url: string): boolean {
+  const host = URL.canParse(url) ? new URL(url).hostname : '';
+  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127\./.test(host) || host === '0.0.0.0';
+}
+
+/**
+ * Reuses an app already answering at `url`; otherwise runs `start` (in its own process group) and waits up to `timeoutS`.
+ * With no `start` there is nothing to wait for: a live website may be slow or answer a bot check with an error status
+ * that a real browser passes, so the browser opens it anyway and reports what it actually gets.
+ */
 export async function startTargetApp(url: string, start: string | undefined, cwd: string, log: (l: string) => void, timeoutS = 90): Promise<TargetApp> {
   if (await responds(url)) {
     log(`• Target App already running at ${url}`);
     return { started: false, stop() {} };
   }
-  if (!start) throw new Error(`Nothing answers at ${url} and no start command is configured ("start" in the config, or --start)`);
+  if (!start) {
+    if (isLocal(url)) throw new Error(`Nothing answers at ${url} and no start command is configured ("start" in the config, or --start)`);
+    log(`• ${url} did not answer quickly and there is no start command; opening it in the browser anyway`);
+    return { started: false, stop() {} };
+  }
   log(`• Starting the Target App: ${start}`);
   const child: ChildProcess = spawn(start, { cwd, shell: true, stdio: 'ignore', detached: true });
   const stop = () => {

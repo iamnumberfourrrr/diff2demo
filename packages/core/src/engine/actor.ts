@@ -121,7 +121,7 @@ export class Actor {
     if (paced) await this.rest(250);
     try {
       switch (a.action) {
-        case 'click': await this.click(point, a.modifiers); break;
+        case 'click': await this.click(point, a.modifiers, a.double); break;
         case 'fill':
           await this.click(point);
           await loc.fill('', { timeout: 3000 });
@@ -191,13 +191,16 @@ export class Actor {
     }
   }
 
-  private async click(p: { x: number; y: number }, modifiers?: ClickModifier[]): Promise<void> {
+  private async click(p: { x: number; y: number }, modifiers?: ClickModifier[], double = false): Promise<void> {
     await this.o.page.evaluate(([x, y]) => window.__d2d?.ripple(x, y), [p.x, p.y]).catch(() => {});
     for (const m of modifiers ?? []) await this.o.page.keyboard.down(m);
     try {
-      await this.o.page.mouse.down();
-      await this.rest(60);
-      await this.o.page.mouse.up();
+      // A double-click is two presses whose second carries clickCount 2, as a real mouse sends it (dblclick fires).
+      for (let n = 1; n <= (double ? 2 : 1); n++) {
+        await this.o.page.mouse.down({ clickCount: n });
+        await this.rest(60);
+        await this.o.page.mouse.up({ clickCount: n });
+      }
     } finally {
       for (const m of [...(modifiers ?? [])].reverse()) await this.o.page.keyboard.up(m).catch(() => {});
     }

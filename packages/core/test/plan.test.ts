@@ -20,3 +20,13 @@ test('fill with an empty value (clearing a field) is valid', () => {
 test('"at" outside the element box is rejected', () => {
   assert.throws(() => validatePlan({ version: 2, title: 'x', startPath: '/', steps: [{ narration: 'Look.', actions: [{ action: 'highlight', selector: '#a', at: [1.5, 0] }] }] }), /"at" must be/);
 });
+
+test('a draft may have no Steps yet and Steps without Narration; a filmable Plan may not', () => {
+  const empty = { version: 2, title: 'x', startPath: '/', steps: [] };
+  const unnarrated = { version: 2, title: 'x', startPath: '/', steps: [{ narration: '', actions: [{ action: 'click', selector: '#a' }] }] };
+  assert.doesNotThrow(() => validatePlan(empty, { draft: true }));
+  assert.doesNotThrow(() => validatePlan(unnarrated, { draft: true }));
+  assert.throws(() => validatePlan(empty), /non-empty/);
+  assert.throws(() => validatePlan(unnarrated), /narration/);
+  assert.throws(() => validatePlan({ ...unnarrated, steps: [{ narration: '', actions: [{ action: 'teleport' }] }] }, { draft: true }), /teleport/);
+});

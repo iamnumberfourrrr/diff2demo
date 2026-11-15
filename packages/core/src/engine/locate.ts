@@ -33,7 +33,10 @@ const NO_ROLE: Record<string, true> = { generic: true, none: true, presentation:
 export async function captureFingerprint(loc: Locator, box: Box): Promise<Fingerprint> {
   const snap = await loc.ariaSnapshot({ timeout: 2000 }).catch(() => '');
   // First line looks like `- button "Export"` or `- textbox "Search tasks"` (Playwright's computed role and name).
-  const m = /^- ([\w-]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(snap.trim());
+  // YAML single-quotes the whole line when the name holds ": " (`- 'checkbox "Done: Milk" [checked]'`), doubling any '.
+  const first = snap.trim().split('\n')[0] ?? '';
+  const line = /^- '/.test(first) ? '- ' + first.slice(3).replace(/'$/, '').replace(/''/g, "'") : first;
+  const m = /^- ([\w-]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(line);
   const dom = await loc.evaluate((e) => ({
     tag: e.tagName.toLowerCase(),
     testId: e.getAttribute('data-testid') ?? e.getAttribute('data-test-id') ?? e.getAttribute('data-test') ?? e.getAttribute('data-qa') ?? undefined,

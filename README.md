@@ -46,6 +46,8 @@ Takes are kept in `<out>.takes/`. The next `render --plan` films only the Steps 
 | Command | |
 |---|---|
 | `diff2demo plan --range …` | write `<out>.plan.json` only |
+| `diff2demo plan --uncommitted` | plan from the work not yet committed (modified, staged and new files; a repository with no commits works) |
+| `diff2demo plan --brief "Sign in and export a report"` | plan from a Brief: the planner reads the Target App's start page as it is now; no Change, no git needed |
 | `diff2demo render --plan f.plan.json [--retake 2,5]` | film the Steps without a current Take, then write the Demo; no planning |
 | `diff2demo auth login <profile>` | sign in once in a visible browser; reuse with `--profile <profile>` |
 
@@ -73,22 +75,29 @@ cd ~/code/my-app && diff2demo studio      # or: diff2demo studio ~/code/app-a ~/
 
 A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to this machine only and has no account or cloud.
 
-- **Projects:** register repositories, edit their config (or *Detect* it), and plan a Demo from a Change. Optionally give the planner a Hint.
+- **Projects:** register repositories, edit their config (or *Detect* it), and plan a Demo from a Change or a Brief. Optionally give the planner a Hint.
   - A Change is one commit or several: tick the commits (shift-click selects a run) and plan one Demo from them all.
+  - **Uncommitted changes:** when the project folder has work not yet committed (including new files, or a repository with no commits yet), it is the first row of Changes and plans like a commit.
+  - **Plan from a Brief:** say what the Demo should show. The planner opens the Target App's start page as it is now and writes the Steps from what it sees, so a project with no git (a live website) can be planned too.
+  - **Blank Demo:** a title only, no Change and no planner. You show it once on the Live Page and the Studio writes the Steps.
   - The branch control on each Project switches branches (local, or a remote one as a new tracking branch), fetches and pulls (fast-forward only). It is disabled while a job runs for that Project. After a switch or pull, the Target App the Studio started is stopped, so the next job starts it from the new code.
   - Project cards collapse to their header.
-- **Demo workspace:** the Plan as a storyboard, one frame per Step with its Guide shot and Narration.
-  - A sidebar lists every Project and its Demos. Open several Demos as tabs.
-  - Edit Narration, Actions, Steps and Setup; every edit autosaves and is validated.
-  - **Pick element**: the Studio drives the Target App, unfilmed, to just before that Action. Click the element on the live frame to set its selector and Fingerprint.
-  - Preview each Step's voice.
-- **Film:** each Step is filmed into its own Take, which you can play in the Step's inspector.
+- **Demo workspace:** the **Live Page** in the middle (or the Storyboard, one frame per Step, behind a toggle) and the **Step pane** on the right ([ADR 0009](docs/adr/0009-live-page-streamed-from-engine-browser.md)).
+  - The Live Page is your Target App, opened by the same browser filming uses (a clean browser signed in as the Demo's Auth Profile, your own Chrome tab with `attach`, or a remote browser) and streamed into the Studio. Click, type, scroll, paste and use its address bar as in any browser; signed-in apps that refuse to be framed work too.
+  - **Start Point** (first in the Step pane): the start path and who the Demo is signed in as. Sign in on the Live Page, then *Save the sign-in as* an Auth Profile. A new Demo opens here until you press *Start*.
+  - **Pick:** hover the Live Page to see what each element is, click one, and choose *Click it*, *Type into it…*, *Choose an option*, *Highlight it*, *Point at it* or *Drag it to…*. The Action is added to the selected Step and done on the Live Page.
+  - **Teach:** what you do on the Live Page is written into the selected Step: clicks, what you typed into a field, dropdown choices, Enter/Escape/Tab and shortcuts, and addresses you go to. When the page was still busy after an Action, the next one first waits for its element. *Next Step* starts a new Step.
+  - *Replay to Step N* brings the Live Page to just before that Step. If you browsed away from where the Plan leaves the page, Pick and Teach say the Live Page is **off the Plan** and offer to add a *Go to* first or to Replay. (A single-page app that changes without changing its address is not detected.)
+  - The Step pane lists the Setup and every Step. A Step's Actions read as plain sentences; selectors and other details sit under *Advanced*, next to *Pick on page* to point an Action at another element. Collapse the pane to a rail of Step numbers.
+  - *Draft Narration* (one Step, or every empty one) has the planner write the line from the Step's Actions and the Live Page. A Step cannot be filmed without Narration.
+  - A sidebar lists every Project and its Demos. Open several Demos as tabs; closing a tab closes its Live Page, and an unwatched Live Page closes after 10 minutes. Every edit autosaves and is validated. Preview each Step's voice.
+- **Film:** each Step is filmed into its own Take, which you can play in its Step. The Live Page pauses while its Demo is being filmed.
   - *Film this Step*, *From here to the end*, or *Film N Steps* (every Step without a current Take). The Steps before are replayed unfilmed, with live per-Step marks.
   - A failing Step is never filmed. It stops the run with a proposed **Repair** to accept or reject; nothing is applied without you.
   - Editing a Step or its Narration marks its Take *Changed*. Editing an earlier Step only notes that the Take may not follow on smoothly.
 - **Render** joins the Takes with their Narration once every Step has a current one. Nothing is filmed again.
 - **Jobs:** planning, filming, rendering and voice work run one at a time in a queue you can watch and cancel.
-- **Auth Profiles:** sign in once in a visible browser and save the session.
+- **Auth Profiles:** sign in once and save the session, on the Live Page or in a visible browser from the Projects screen.
 
 Demos live in your user directory (`~/.config/diff2demo/studio/`, or `$DIFF2DEMO_HOME/studio`), never in the repo.
 
@@ -179,6 +188,8 @@ Examples:
 
 - `examples/tasks-search.plan.json`: for `../sample-app`.
 - `examples/mcp-widget-stage.plan.json`: an MCP App widget on its Stage, `../mcp-host`.
+- `examples/demo-app/`: Acme Tasks, a signed-in Target App with no dependencies for trying the Live Page (`diff2demo studio examples/demo-app`); its README lists what to try on each page.
+- `examples/live-site/`: a public website as the Target App (no code, no start command); its README lists pages to try and what differs from a local app.
 
 ## Development
 

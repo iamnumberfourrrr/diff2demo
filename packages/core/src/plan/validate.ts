@@ -27,6 +27,7 @@ function checkAction(v: unknown, where: string): string[] {
       if (a.modifiers !== undefined && (!Array.isArray(a.modifiers) || !a.modifiers.every((m) => CLICK_MODIFIERS.includes(m)))) {
         errs.push(`${where}: "modifiers" must be an array of ${CLICK_MODIFIERS.join(', ')}`);
       }
+      if (a.double !== undefined && typeof a.double !== 'boolean') errs.push(`${where}: "double" must be true or false`);
       break;
     case 'hover': case 'highlight': need('selector'); break;
     case 'fill': case 'select': need('selector'); need('value', true); break;
@@ -57,8 +58,11 @@ function checkAction(v: unknown, where: string): string[] {
   return errs;
 }
 
-/** Throws one Error listing every problem; returns the input typed as a Plan. */
-export function validatePlan(input: unknown): Plan {
+/**
+ * Throws one Error listing every problem; returns the input typed as a Plan.
+ * `draft`: a Plan still being written in the Studio, which may have no Steps yet and Steps without Narration.
+ */
+export function validatePlan(input: unknown, o: { draft?: boolean } = {}): Plan {
   const p = asObject(input) ?? {};
   const steps = p.steps;
   if (p.version === undefined && Array.isArray(steps) && steps.some((s) => asObject(s)?.say !== undefined)) {
@@ -72,11 +76,11 @@ export function validatePlan(input: unknown): Plan {
     if (!Array.isArray(p.setup)) errs.push('"setup" must be an array of actions');
     else p.setup.forEach((a, j) => errs.push(...checkAction(a, `setup[${j}]`)));
   }
-  if (!Array.isArray(steps) || !steps.length) errs.push('"steps" must be a non-empty array');
+  if (!Array.isArray(steps) || (!o.draft && !steps.length)) errs.push('"steps" must be a non-empty array');
   else steps.forEach((v, i) => {
     const s = asObject(v);
     const w = `steps[${i}]`;
-    if (!isStr(s?.narration) || !s.narration.trim()) errs.push(`${w}: "narration" is required`);
+    if (!isStr(s?.narration) || (!o.draft && !s.narration.trim())) errs.push(`${w}: "narration" is required`);
     if (!Array.isArray(s?.actions)) errs.push(`${w}: "actions" must be an array`);
     else s.actions.forEach((a, j) => errs.push(...checkAction(a, `${w}.actions[${j}]`)));
   });

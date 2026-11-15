@@ -52,11 +52,16 @@ export async function openSession(cfg: BrowserConfig, opts: SessionOptions): Pro
     const ep = required(cfg);
     browser = /^https?:/.test(ep) ? await chromium.connectOverCDP(ep) : await chromium.connect(ep);
   } else {
-    browser = await chromium.launch({ headless: !cfg.headed });
+    // Without this flag the page sees navigator.webdriver = true, which bot checks on live sites refuse.
+    browser = await chromium.launch({ headless: !cfg.headed, args: ['--disable-blink-features=AutomationControlled'] });
   }
   const dpr = opts.deviceScaleFactor ?? 2;
-  // Playwright defaults to light; match the author's OS theme so filmed pages look like their own browser.
-  const context = await browser.newContext({ viewport: opts.viewport, deviceScaleFactor: dpr, storageState, colorScheme: systemColorScheme() });
+  // Playwright defaults to light, en-US and UTC; match the author's OS so filmed pages look like their own browser.
+  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const context = await browser.newContext({
+    viewport: opts.viewport, deviceScaleFactor: dpr, storageState, colorScheme: systemColorScheme(),
+    locale, timezoneId: timeZone, userAgent: await plainUserAgent(browser),
+  });
   const page = await context.newPage();
   return {
     page, viewport: opts.viewport, dpr,
@@ -75,6 +80,23 @@ function systemColorScheme(): 'dark' | 'light' {
     // defaults/gsettings missing or key unset (light): keep the old behavior.
   }
   return 'light';
+}
+
+/**
+ * The browser's user agent without "HeadlessChrome", which live sites use to refuse automated visitors.
+ * Undefined (the browser's own) when the browser does not report one.
+ */
+async function plainUserAgent(browser: Browser): Promise<string | undefined> {
+  const cdp = await browser.newBrowserCDPSession().catch(() => null);
+  if (!cdp) return undefined;
+  try {
+    const { userAgent } = await cdp.send('Browser.getVersion');
+    return userAgent.replace('HeadlessChrome/', 'Chrome/');
+  } catch {
+    return undefined;
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
 }
 
 function required(cfg: BrowserConfig): string {

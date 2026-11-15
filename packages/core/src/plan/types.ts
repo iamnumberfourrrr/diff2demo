@@ -35,7 +35,7 @@ interface Targeted {
 
 export type Action =
   | { action: 'goto'; path: string }
-  | ({ action: 'click'; modifiers?: ClickModifier[] } & Targeted)
+  | ({ action: 'click'; modifiers?: ClickModifier[]; double?: boolean } & Targeted)
   | ({ action: 'hover' | 'highlight' } & Targeted)
   | ({ action: 'fill'; value: string } & Targeted)
   | ({ action: 'select'; value: string } & Targeted)

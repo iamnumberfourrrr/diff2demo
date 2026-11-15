@@ -1,5 +1,7 @@
 // A Change: the code differences that introduced a feature (a local git range, or a group of commits).
 import { execFileSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 
 const EXCLUDES = [
   ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/*.spec.*', ':(exclude,glob)**/__tests__/**',
@@ -27,20 +29,39 @@ function gitIn(repo: string): Git {
   return (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-export function readChange(repo: string, spec: ChangeSpec, uiPaths: string[] = []): Change {
-  const git = gitIn(repo);
+/** Pathspecs of the files a Change covers: `uiPaths`, or everything, minus tests, lockfiles and build output. */
+function pathspecs(uiPaths: string[]): string[] {
+  return [...(uiPaths.length ? uiPaths.map((p) => `:(glob)${p}`) : ['.']), ...EXCLUDES];
+}
+
+function requireGit(git: Git, repo: string): void {
   try {
     git('rev-parse', '--git-dir');
   } catch {
     throw new Error(`${repo} is not a git repository`);
   }
-  const specs = [...(uiPaths.length ? uiPaths.map((p) => `:(glob)${p}`) : ['.']), ...EXCLUDES];
+}
+
+/**
+ * `git diff` of `args` with its file list. `--relative`: paths relative to the project folder and only files under it,
+ * so a project in a subfolder of its repository reads the same paths its planner opens.
+ */
+function diffOf(git: Git, args: string[], specs: string[]): { diff: string; files: string[] } {
+  return {
+    diff: git('diff', '--relative', '--no-color', '-U5', ...args, '--', ...specs),
+    files: git('diff', '--relative', '--name-only', ...args, '--', ...specs).split('\n').filter(Boolean),
+  };
+}
+
+export function readChange(repo: string, spec: ChangeSpec, uiPaths: string[] = []): Change {
+  const git = gitIn(repo);
+  requireGit(git, repo);
+  const specs = pathspecs(uiPaths);
   const where = uiPaths.length ? ` under uiPaths (${uiPaths.join(', ')})` : '';
 
   if (typeof spec === 'string') {
-    const diff = git('diff', '--no-color', '-U5', spec, '--', ...specs);
+    const { diff, files } = diffOf(git, [spec], specs);
     if (!diff.trim()) throw new Error(`No changes in "git diff ${spec}"${where} for ${repo}`);
-    const files = git('diff', '--name-only', spec, '--', ...specs).split('\n').filter(Boolean);
     return { range: spec, files, diff: bounded(diff) };
   }
 
@@ -48,11 +69,9 @@ export function readChange(repo: string, spec: ChangeSpec, uiPaths: string[] = [
   const oldest = commits[0]!;
   const newest = commits[commits.length - 1]!;
   if (commits.length === 1 || contiguous(git, commits)) {
-    const range = `${baseOf(git, oldest)}..${newest}`;
     const label = commits.length === 1 ? short(newest) : `${short(oldest)}..${short(newest)}`;
-    const diff = git('diff', '--no-color', '-U5', range, '--', ...specs);
+    const { diff, files } = diffOf(git, [`${baseOf(git, oldest)}..${newest}`], specs);
     if (!diff.trim()) throw new Error(`No changes in ${label}${where} for ${repo}`);
-    const files = git('diff', '--name-only', range, '--', ...specs).split('\n').filter(Boolean);
     return { range: label, files, diff: bounded(diff) };
   }
 
@@ -60,15 +79,81 @@ export function readChange(repo: string, spec: ChangeSpec, uiPaths: string[] = [
   const parts: string[] = [];
   const files = new Set<string>();
   for (const sha of commits) {
-    const range = `${baseOf(git, sha)}..${sha}`;
-    const diff = git('diff', '--no-color', '-U5', range, '--', ...specs);
-    if (!diff.trim()) continue;
+    const d = diffOf(git, [`${baseOf(git, sha)}..${sha}`], specs);
+    if (!d.diff.trim()) continue;
     const subject = git('log', '-1', '--format=%s', sha).trim();
-    parts.push(`# Commit ${short(sha)}: ${subject}\n${diff}`);
-    for (const f of git('diff', '--name-only', range, '--', ...specs).split('\n').filter(Boolean)) files.add(f);
+    parts.push(`# Commit ${short(sha)}: ${subject}\n${d.diff}`);
+    for (const f of d.files) files.add(f);
   }
   if (!parts.length) throw new Error(`No changes in ${commits.map(short).join(', ')}${where} for ${repo}`);
   return { range: commits.map(short).join(', '), files: [...files], diff: bounded(parts.join('\n')) };
+}
+
+/** Label of the Change made of the work not yet committed. */
+export const UNCOMMITTED = 'uncommitted changes';
+
+export interface FileChange { path: string; added: number; removed: number }
+
+/** Files not yet committed under the project folder (modified, staged, deleted, new), with lines added and removed. */
+export function uncommittedFiles(repo: string): FileChange[] {
+  const git = gitIn(repo);
+  requireGit(git, repo);
+  const specs = pathspecs([]);
+  const tracked = git('diff', '--relative', '--numstat', headOrEmpty(git), '--', ...specs).split('\n').filter(Boolean).map((l) => {
+    const [a = '', r = '', ...p] = l.split('\t');
+    return { path: p.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 };
+  });
+  const added = untracked(git, specs).map((p) => ({ path: p, added: lineCount(path.join(repo, p)), removed: 0 }));
+  return [...tracked, ...added];
+}
+
+/** Lines of a new text file; 0 for binary or very large files, which the diff does not show either. */
+function lineCount(file: string): number {
+  try {
+    if (statSync(file).size > 1_000_000) return 0;
+    const text = readFileSync(file, 'utf8');
+    if (text.includes('\0')) return 0;
+    return text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The Change made of the work not yet committed: every tracked file against HEAD (staged or not), plus new files in
+ * full. A repository with no commits yet diffs against the empty tree, so a brand-new project can be planned.
+ */
+export function readUncommitted(repo: string, uiPaths: string[] = []): Change {
+  const git = gitIn(repo);
+  requireGit(git, repo);
+  const specs = pathspecs(uiPaths);
+  const tracked = diffOf(git, [headOrEmpty(git)], specs);
+  const added = untracked(git, specs);
+  // A new file's diff against nothing; git exits 1 when the two differ, which is always here.
+  const parts = added.map((f) => {
+    try {
+      return git('diff', '--no-index', '--no-color', '-U5', '--', '/dev/null', f);
+    } catch (e) {
+      return String((e as { stdout?: string }).stdout ?? '');
+    }
+  });
+  const diff = [tracked.diff, ...parts].filter((d) => d.trim()).join('\n');
+  const where = uiPaths.length ? ` under uiPaths (${uiPaths.join(', ')})` : '';
+  if (!diff.trim()) throw new Error(`No uncommitted changes${where} in ${repo}`);
+  return { range: UNCOMMITTED, files: [...new Set([...tracked.files, ...added])], diff: bounded(diff) };
+}
+
+function headOrEmpty(git: Git): string {
+  try {
+    return git('rev-parse', '--verify', '--quiet', 'HEAD').trim();
+  } catch {
+    return EMPTY_TREE;
+  }
+}
+
+/** New files under the project folder that git does not ignore, relative to it. */
+function untracked(git: Git, specs: string[]): string[] {
+  return git('ls-files', '--others', '--exclude-standard', '--', ...specs).split('\n').filter(Boolean);
 }
 
 /** The full shas of a Change's commits, deduplicated and oldest first. */

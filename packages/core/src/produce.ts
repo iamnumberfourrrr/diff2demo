@@ -6,7 +6,8 @@ import type { Plan, Step } from './plan/types.ts';
 import { validatePlan } from './plan/validate.ts';
 import type { ProjectConfig } from './config.ts';
 import { DEFAULTS } from './config.ts';
-import { readChange } from './change.ts';
+import { readChange, readUncommitted } from './change.ts';
+import { snapshotPage } from './engine/snapshot.ts';
 import { planDemo, plannerRepairer } from './author.ts';
 import { createPlanner, defaultPlannerConfig } from './planner/index.ts';
 import type { Planner } from './planner/types.ts';
@@ -27,6 +28,10 @@ export interface ProduceOptions {
   planFile?: string;
   /** git range of the Change, when planning. */
   range?: string;
+  /** Plan from the work not yet committed instead of a range. */
+  uncommitted?: boolean;
+  /** Plan from this Brief and the start page as it is now: no Change, no git needed. */
+  brief?: string;
   hint?: string;
   stopAfter?: 'plan';
   /** Film these Steps (0-based) again even when their Takes are fresh. */
@@ -59,10 +64,23 @@ export async function produce(o: ProduceOptions): Promise<ProduceResult> {
     plan = validatePlan(JSON.parse(readFileSync(planFile, 'utf8')));
     log(`• Plan ${displayPath(planFile)} ("${plan.title}", ${plan.steps.length} Steps)`);
   } else {
-    const change = readChange(o.repo, o.range ?? 'HEAD~1', c.uiPaths);
     const p = getPlanner();
-    log(`• Planning from git diff ${change.range} (${change.files.length} files) with ${p.id} …`);
-    plan = await planDemo({ planner: p, repo: o.repo, change, baseUrl: c.url, hint: o.hint, stages: c.stages, log });
+    if (o.brief) {
+      // No code change: the planner reads the start page as it is now.
+      const app = await startTargetApp(c.url, c.start, o.repo, log);
+      let page: string;
+      try {
+        page = await snapshotPage(c.browser ?? DEFAULTS.browser, { viewport: c.viewport ?? DEFAULTS.viewport, authProfile: c.authProfile }, c.url);
+      } finally {
+        app.stop();
+      }
+      log(`• Planning from the Brief with ${p.id} …`);
+      plan = await planDemo({ planner: p, repo: o.repo, brief: o.brief, page, baseUrl: c.url, hint: o.hint, stages: c.stages, log });
+    } else {
+      const change = o.uncommitted ? readUncommitted(o.repo, c.uiPaths) : readChange(o.repo, o.range ?? 'HEAD~1', c.uiPaths);
+      log(`• Planning from ${o.uncommitted ? 'uncommitted changes' : `git diff ${change.range}`} (${change.files.length} files) with ${p.id} …`);
+      plan = await planDemo({ planner: p, repo: o.repo, change, baseUrl: c.url, hint: o.hint, stages: c.stages, log });
+    }
     planFile = base + '.plan.json';
     savePlan(planFile, plan);
     log(`  Plan saved → ${displayPath(planFile)} ("${plan.title}", ${plan.steps.length} Steps)`);

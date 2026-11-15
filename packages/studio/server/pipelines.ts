@@ -1,10 +1,10 @@
-// What each queued job does: plan from a Change, record Steps into Takes (with Repair decisions), Render the Demo.
+// What each queued job does: plan from a Change or a Brief, record Steps into Takes (with Repair decisions), Render the Demo.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
   DEFAULTS, DEFAULT_VOICE, createPlanner, createVoice, defaultPlannerConfig, joinTakes, loadKeys, narrate,
-  planDemo, plannerRepairer, pruneTakes, readChange, recordTakes, renderReport, startTargetApp, takeShots, writeOutputs,
+  planDemo, plannerRepairer, pruneTakes, readChange, readUncommitted, recordTakes, renderReport, snapshotPage, startTargetApp, takeShots, writeOutputs,
   type Clip, type Plan, type Planner, type ProjectConfig, type Recording, type Repairer,
   type TargetApp, type VoiceConfig, type VoiceProvider,
 } from '@diff2demo/core';
@@ -86,13 +86,29 @@ async function guarded(env: Env, pid: ProjectId, repo: string, dir: string, body
   }
 }
 
-export function planJob(env: Env, pid: ProjectId, repo: string, dir: string, shas: string[], hint?: string) {
+/** What a Demo is planned from: commits, the work not yet committed, or a Brief and the app as it is now. */
+export type PlanSource = { shas: string[] } | { uncommitted: true } | { brief: string };
+
+export function planJob(env: Env, pid: ProjectId, repo: string, dir: string, source: PlanSource, hint?: string) {
   return (ctx: JobContext) => guarded(env, pid, repo, dir, async () => {
     const c = requireConfig(repo);
-    const change = readChange(repo, shas, c.uiPaths);
     const planner = plannerFor(c);
-    ctx.log(`Planning from ${change.files.length} changed files with ${planner.id} …`);
-    const plan = await planDemo({ planner, repo, change, baseUrl: c.url, hint, stages: c.stages, log: ctx.log });
+    let plan: Plan;
+    if ('brief' in source) {
+      // No code to read: the planner sees the start page as the viewer will.
+      await ensureApp(env, repo, c, ctx.log);
+      ctx.check();
+      const e = effective(c, dir);
+      ctx.log(`Reading ${c.url} …`);
+      const page = await snapshotPage(e.browser, e.session, c.url);
+      ctx.check();
+      ctx.log(`Planning from the Brief with ${planner.id} …`);
+      plan = await planDemo({ planner, repo, brief: source.brief, page, baseUrl: c.url, hint, stages: c.stages, log: ctx.log });
+    } else {
+      const change = 'shas' in source ? readChange(repo, source.shas, c.uiPaths) : readUncommitted(repo, c.uiPaths);
+      ctx.log(`Planning from ${change.files.length} changed files${'shas' in source ? '' : ' (uncommitted)'} with ${planner.id} …`);
+      plan = await planDemo({ planner, repo, change, baseUrl: c.url, hint, stages: c.stages, log: ctx.log });
+    }
     ctx.check();
     savePlan(dir, plan);
     const meta = readMeta(dir);

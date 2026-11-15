@@ -1,0 +1,15 @@
+{
+  "url": "http://127.0.0.1:4610",
+  "start": "node server.mjs",
+  "uiPaths": [
+    "*.mjs"
+  ],
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "browser": {
+    "source": "launch",
+    "headed": false
+  }
+}

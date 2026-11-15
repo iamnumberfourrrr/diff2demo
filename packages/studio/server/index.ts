@@ -4,6 +4,7 @@ import path from 'node:path';
 import { HttpError, dispatch, sendJson, serveFile, serveUi } from './http.ts';
 import { ConfigWatcher } from './config-watch.ts';
 import { Bus, Queue } from './jobs.ts';
+import { LiveHub } from './live.ts';
 import { configChanged, type Env } from './pipelines.ts';
 import { routes, type Server } from './routes.ts';
 import { readRegistry, recoverInterrupted, studioDir, writeRegistry } from './store.ts';
@@ -23,12 +24,13 @@ export async function startStudio(o: StudioOptions): Promise<{ url: string; clos
   }
   const bus = new Bus();
   const env: Env = { bus, apps: new Map(), decisions: new Map() };
+  const queue = new Queue(bus);
   const s: Server = {
     bus,
-    queue: new Queue(bus),
+    queue,
     env,
     watcher: new ConfigWatcher((repo) => configChanged(env, repo)),
-    pickers: new Map(),
+    live: new LiveHub(bus, env, queue),
     logins: new Map(),
   };
   for (const repo of readRegistry()) s.watcher.watch(repo);
@@ -67,7 +69,7 @@ export async function startStudio(o: StudioOptions): Promise<{ url: string; clos
   return {
     url: `http://127.0.0.1:${o.port}/`,
     async close() {
-      for (const sid of [...s.pickers.keys()]) await s.pickers.get(sid)?.session.close().catch(() => {});
+      await s.live.closeAll();
       s.watcher.close();
       for (const { app } of s.env.apps.values()) app.stop();
       bus.close();
