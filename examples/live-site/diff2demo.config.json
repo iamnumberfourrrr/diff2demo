@@ -1,9 +1,5 @@
 {
   "url": "https://the-internet.herokuapp.com",
-  "viewport": {
-    "width": 1280,
-    "height": 720
-  },
   "browser": {
     "source": "launch",
     "headed": false

@@ -1,41 +1,57 @@
-/* Storyboard: the pad under white sheets. Tokens, browser surfaces, shared controls. */
+/* Storyboard: the pad under sheets. Tokens, browser surfaces, shared controls. */
+/* Every color token holds its light and dark value; `color-scheme` picks one. The root follows the OS unless
+   the Theme switch pins `data-theme` (lib/theme.ts). Dark is the same pad at night: graphite ground, lifted sheets. */
 :root {
-  --pad: #e9edf2;
-  --paper: #f8f9fb;
-  --paper-2: #eef1f5;
-  --sheet: #ffffff;
-  --ink: #1d2128;
-  --ink-2: #444c5a;
-  --ink-3: #596273;
-  --rule: #c9d0da;
-  --rule-strong: #8f99a9;
-  --red: #bd2a20;
-  --red-ink: #a8231a;
-  --red-wash: #fbe8e5;
-  --blue: #1d4fa8;
-  --blue-wash: #e1eaf8;
-  --green: #2f6e49;
-  --green-wash: #e1f0e6;
+  color-scheme: light dark;
+  --pad: light-dark(#e9edf2, #0d1014);
+  --paper: light-dark(#f8f9fb, #1b2027);
+  --paper-2: light-dark(#eef1f5, #222831);
+  --sheet: light-dark(#ffffff, #161a20);
+  --ink: light-dark(#1d2128, #e6e9ee);
+  --ink-2: light-dark(#444c5a, #b3bbc7);
+  --ink-3: light-dark(#596273, #97a0ad);
+  --rule: light-dark(#c9d0da, #2a3039);
+  --rule-strong: light-dark(#8f99a9, #5a6472);
+  /* DataXight green is the accent: "where you are" and "what you may edit". Brand fills (logo, primary button,
+     selection) carry dark text; the stroke and text weights are darkened in light mode to hold 3:1 and 4.5:1. */
+  --brand: #80c149;
+  --brand-hover: light-dark(#73b23c, #93d160);
+  --on-brand: #14180f;
+  --accent: light-dark(#4a8a1f, #8fd15a);
+  --accent-ink: light-dark(#3d7019, #9bd76a);
+  --accent-wash: light-dark(#ebf5e0, #1c2a12);
+  /* State pencils. Passed leans teal so it never reads as the brand accent. */
+  --red: light-dark(#bd2a20, #f2766c);
+  --red-ink: light-dark(#a8231a, #ff8f86);
+  --red-wash: light-dark(#fbe8e5, #33191a);
+  --blue: light-dark(#1d4fa8, #7aa7f5);
+  --blue-wash: light-dark(#e1eaf8, #172338);
+  --green: light-dark(#1d6b5a, #5cc8b0);
+  --green-wash: light-dark(#dff0ea, #12271f);
+  /* The warning glyph on the inverted (ink) offline bar; floating-layer shadow. */
+  --red-on-ink: light-dark(#ffb4ad, #a8231a);
+  --shadow: light-dark(rgb(29 33 40 / 0.35), rgb(0 0 0 / 0.6));
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --sans: 'Archivo Variable', 'Archivo', system-ui, sans-serif;
   --mono: 'Fragment Mono', ui-monospace, monospace;
 
-  color-scheme: light;
-  accent-color: var(--blue);
+  accent-color: var(--accent);
   font: 400 14px/1.45 var(--sans);
   font-stretch: 100%;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: var(--pad);
-  caret-color: var(--blue);
+  caret-color: var(--accent);
   scrollbar-color: var(--rule-strong) transparent;
   text-size-adjust: 100%;
 }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { overflow: hidden; background: var(--pad); }
-::selection { background: var(--blue); color: #fff; }
+::selection { background: var(--brand); color: var(--on-brand); }
 ::placeholder { color: var(--ink-3); opacity: 1; }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb { background: var(--rule-strong); border: 3px solid var(--pad); border-radius: 8px; }
@@ -44,10 +60,10 @@ body { overflow: hidden; background: var(--pad); }
 
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-a { color: var(--blue); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a { color: var(--accent-ink); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
 code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -69,8 +85,8 @@ code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
 .btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-2); }
 .btn:active:not(:disabled) { background: var(--rule); }
 .btn:disabled { color: var(--ink-3); background: var(--paper-2); border-color: var(--rule); cursor: not-allowed; }
-.btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: #333a46; border-color: #333a46; }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.btn.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 .btn.primary:disabled { background: var(--paper-2); color: var(--ink-3); border-color: var(--rule); }
 .btn.danger { color: var(--red-ink); border-color: var(--red); }
 .btn.danger:hover:not(:disabled) { background: var(--red-wash); border-color: var(--red); }
@@ -91,11 +107,11 @@ code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
   padding: 7px 10px; line-height: 1.4; min-width: 0;
 }
 .textarea { resize: vertical; min-height: 84px; line-height: 1.45; }
-.input:focus, .textarea:focus, .select:focus { outline: 2px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
+.input:focus, .textarea:focus, .select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .input:disabled, .textarea:disabled, .select:disabled { background: var(--paper-2); color: var(--ink-3); border-style: dashed; border-color: var(--rule-strong); cursor: not-allowed; }
 .input.mono, .textarea.mono { font-family: var(--mono); font-size: 12.5px; }
 .input.mono { padding: 6px 8px; }
-.input[aria-invalid='true'] { border-color: var(--red); background: #fffafa; }
+.input[aria-invalid='true'] { border-color: var(--red); background: color-mix(in srgb, var(--red) 4%, var(--sheet)); }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > label, .field-label { font-weight: 600; font-stretch: 85%; font-size: 13px; color: var(--ink-2); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .field-label > span, .field > label > span { font-weight: 400; color: var(--ink-3); font-size: 12.5px; font-stretch: 100%; }
@@ -136,8 +152,8 @@ code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
 .skeleton { background: linear-gradient(100deg, var(--paper-2) 30%, var(--sheet) 50%, var(--paper-2) 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; border-radius: 3px; }
 @keyframes shimmer { to { background-position: -150% 0; } }
 
-.net-bar { background: var(--ink); color: #fff; padding: 6px 20px; font-weight: 600; font-stretch: 90%; display: flex; gap: 10px; align-items: center; }
-.net-bar svg { color: #ffb4ad; }
+.net-bar { background: var(--ink); color: var(--sheet); padding: 6px 20px; font-weight: 600; font-stretch: 90%; display: flex; gap: 10px; align-items: center; }
+.net-bar svg { color: var(--red-on-ink); }
 
 /* ---------- top bar ---------- */
 .top {
@@ -145,26 +161,26 @@ code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
   background: var(--sheet); border-bottom: 1px solid var(--rule-strong);
 }
 .brand { font-stretch: 62%; font-weight: 800; font-size: 22px; letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
-.brand svg { color: var(--red); }
+.brand-2 { color: var(--accent-ink); }
 .nav { display: flex; gap: 4px; align-self: stretch; }
 .nav a { display: flex; align-items: center; padding: 0 12px; font-weight: 600; font-stretch: 90%; color: var(--ink-3); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .nav a:hover { color: var(--ink); }
-.nav a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--blue); }
+.nav a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--accent); }
 .crumb { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); }
 .crumb .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.crumb code { background: var(--blue-wash); color: var(--blue); padding: 1px 6px; border-radius: 3px; }
+.crumb code { background: var(--accent-wash); color: var(--accent-ink); padding: 1px 6px; border-radius: 3px; }
 .crumb > span:first-child { flex: none; white-space: nowrap; }
 .crumb-sep { color: var(--ink-3); }
 .crumb-subject { flex: 1 1 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.sha-chip { font-family: var(--mono); font-size: 12px; background: var(--blue-wash); color: var(--blue); padding: 1px 6px; border-radius: 3px; }
+.sha-chip { font-family: var(--mono); font-size: 12px; background: var(--accent-wash); color: var(--accent-ink); padding: 1px 6px; border-radius: 3px; }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
 .render-note { font-size: 12.5px; color: var(--ink-3); max-width: 200px; line-height: 1.25; text-align: right; }
 
 .jobs { position: relative; }
-.jobs-btn .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.jobs-btn .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--brand); color: var(--on-brand); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
 .jobs-pop {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 420px; max-height: min(70vh, 560px); overflow-y: auto;
-  background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 6px; box-shadow: 0 12px 28px -10px rgba(29, 33, 40, 0.35);
+  background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 6px; box-shadow: 0 12px 28px -10px var(--shadow);
 }
 .jobs-pop > header { padding: 10px 14px; border-bottom: 1px solid var(--rule); font-weight: 700; font-stretch: 85%; display: flex; justify-content: space-between; align-items: center; }
 .job { padding: 10px 14px; border-bottom: 1px solid var(--rule); display: grid; gap: 6px; }
@@ -184,6 +200,11 @@ code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; }
 .job-err { font-size: 12.5px; color: var(--red-ink); overflow-wrap: anywhere; }
 .job-log { margin: 0; padding: 6px 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; font-family: var(--mono); font-size: 11.5px; line-height: 1.4; max-height: 130px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
 .jobs-empty { padding: 18px 14px; color: var(--ink-3); }
+.live-pop-tools { display: flex; align-items: center; gap: 6px; }
+.live-pop-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-pop-error { padding: 8px 14px 0; }
+/* The Live Page of the Demo on screen: ink, so it reads apart from the colored state chip. */
+.badge.current { color: var(--sheet); border-color: var(--ink); background: var(--ink); }
 
 @media (max-width: 1180px) {
   .top { gap: 14px; }

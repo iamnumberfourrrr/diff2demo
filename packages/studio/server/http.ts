@@ -172,7 +172,9 @@ function sendFile(req: IncomingMessage, res: ServerResponse, file: string): void
     createReadStream(file, { start, end }).pipe(res);
     return;
   }
-  res.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes' });
+  // index.html names the hashed bundles of the current build: never reuse an old copy after a rebuild.
+  const fresh = path.basename(file) === 'index.html' ? { 'cache-control': 'no-cache' } : {};
+  res.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes', ...fresh });
   createReadStream(file).pipe(res);
 }
 

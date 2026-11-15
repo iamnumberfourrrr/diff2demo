@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type {
   AuthProfileInfo,
   ChangeInfo,
@@ -28,7 +29,6 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const canPlan = project.config !== null;
-  const bodyId = `project-body-${project.id}`;
   const count = picked.length;
   const uncommitted = detail?.uncommitted ?? [];
 
@@ -65,17 +65,12 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
 
   return (
     <article className="project" aria-labelledby={`project-${project.id}`}>
+      <Collapsible open={open} onOpenChange={(next) => setOpen(next)}>
       <header className="project-head">
-        <button
-          type="button"
-          className="project-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => setOpen(!open)}
-        >
+        <CollapsibleTrigger className="project-toggle">
           <ChevronRight className={open ? 'chev open' : 'chev'} size={16} strokeWidth={1.75} aria-hidden="true" />
           <span className="sr-only">{open ? 'Collapse' : 'Expand'} {project.name}</span>
-        </button>
+        </CollapsibleTrigger>
         <div>
           <h2 id={`project-${project.id}`}>{project.name}</h2>
           <p className="mono path">{project.path}</p>
@@ -84,7 +79,7 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
         <RemoveProject project={project} />
       </header>
 
-      <div id={bodyId} hidden={!open}>
+      <CollapsiblePanel className="project-body">
         {project.configError && (
           <div className="banner" role="alert">
             <div>
@@ -94,14 +89,16 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
           </div>
         )}
 
-        <details className="section" open={needsConfig}>
-          <summary>
+        <Collapsible className="section disclosure" defaultOpen={needsConfig}>
+          <CollapsibleTrigger className="disclosure-trigger">
             <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
             Configuration
             <span className="muted">{project.config ? 'Saved' : 'Not set up yet'}</span>
-          </summary>
-          <ConfigEditor pid={project.id} config={project.config} profiles={profiles} />
-        </details>
+          </CollapsibleTrigger>
+          <CollapsiblePanel className="disclosure-body">
+            <ConfigEditor pid={project.id} config={project.config} profiles={profiles} />
+          </CollapsiblePanel>
+        </Collapsible>
 
         <BriefDemo pid={project.id} disabled={!canPlan} />
         <BlankDemo pid={project.id} disabled={!canPlan} />
@@ -183,7 +180,8 @@ export function ProjectCard({ project, profiles }: { project: ProjectSummary; pr
             </ul>
           )}
         </section>
-      </div>
+      </CollapsiblePanel>
+      </Collapsible>
     </article>
   );
 }

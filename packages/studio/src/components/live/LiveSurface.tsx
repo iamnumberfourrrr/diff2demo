@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLiveFrames } from './useLiveFrames.ts';
 import type { Box, LiveInput, LivePageView } from '../../../shared/api.ts';
 
@@ -49,6 +49,9 @@ export function LiveSurface({
   const frameRef = useRef<HTMLDivElement>(null);
   const lastHover = useRef(0);
   const composing = useRef(false);
+  /** Pencil rings where the author pressed: red while Teach records it, blue otherwise. Each removes itself when drawn. */
+  const [marks, setMarks] = useState<{ id: number; x: number; y: number; teach: boolean }[]>([]);
+  const markId = useRef(0);
   const { viewport } = live;
   const interactive = live.state === 'live';
 
@@ -84,6 +87,7 @@ export function LiveSurface({
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.button === 0) setMarks((m) => [...m, { id: ++markId.current, ...p, teach: live.teach }]);
     onInput({ type: 'down', ...p, button: BUTTONS[e.button] ?? 'left', clickCount: Math.max(1, e.detail) });
   }
 
@@ -151,6 +155,15 @@ export function LiveSurface({
     >
       <div className="live-frame" ref={frameRef} style={{ '--ar': viewport.width / viewport.height } as CSSProperties}>
         {src && <img className="live-img" src={src} alt="" draggable={false} />}
+        {marks.map((m) => (
+          <span
+            key={m.id}
+            className={m.teach ? 'live-mark teach' : 'live-mark'}
+            style={{ left: `${(m.x / viewport.width) * 100}%`, top: `${(m.y / viewport.height) * 100}%` }}
+            onAnimationEnd={() => setMarks((all) => all.filter((x) => x.id !== m.id))}
+            aria-hidden="true"
+          />
+        ))}
         {children}
       </div>
     </div>

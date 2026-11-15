@@ -278,3 +278,8 @@ export function useDemo(did: string): { demo: DemoDetail | undefined; error: Fai
 export function useLive(did: string): LivePageView | null {
   return useSyncExternalStore(subscribe, () => store.lives.get(did) ?? null);
 }
+
+/** Every Live Page the Studio knows of, as last reported (closed ones included until reopened). */
+export function useLives(): ReadonlyMap<string, LivePageView> {
+  return useSyncExternalStore(subscribe, () => store.lives);
+}

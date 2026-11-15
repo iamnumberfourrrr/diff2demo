@@ -136,7 +136,7 @@ export function RetargetPanel({
       <p className="live-panel-title">Use {target.label}?</p>
       <Collapsible className="advanced">
         <CollapsibleTrigger className="link-btn">Advanced: how filming finds it</CollapsibleTrigger>
-        <CollapsiblePanel>
+        <CollapsiblePanel className="advanced-body">
           <fieldset className="picker-options">
             <legend>Selector</legend>
             {options.map((s) => (

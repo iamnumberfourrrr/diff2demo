@@ -1,6 +1,6 @@
 import { PanelLeft } from 'lucide-react';
 import { useProjects } from '../api/store.ts';
-import { DEMO_STATE_LABEL } from '../lib/format.ts';
+import { DEMO_STATE_LABEL, stateTone } from '../lib/format.ts';
 import { useStoredFlag } from '../lib/stored.ts';
 import { demoHref } from '../router.ts';
 
@@ -41,11 +41,15 @@ export function ProjectSidebar({ activeDemoId }: { activeDemoId: string | undefi
                       <a
                         className="sidebar-demo"
                         href={demoHref(d.id)}
+                        title={d.title}
                         aria-current={d.id === activeDemoId ? 'page' : undefined}
                       >
                         <span className="demo-title">{d.title}</span>
-                        <span className="muted meta">
-                          {d.steps} Steps · {DEMO_STATE_LABEL[d.state]}
+                        <span className="sidebar-demo-meta">
+                          <span className="muted meta">{d.steps} {d.steps === 1 ? 'Step' : 'Steps'}</span>
+                          <span className={`badge small ${d.state === 'rendered' ? 'done' : stateTone(d.state) ?? ''}`}>
+                            {DEMO_STATE_LABEL[d.state]}
+                          </span>
                         </span>
                       </a>
                     </li>

@@ -41,7 +41,7 @@ The Demo is planned from the code that changed, then proven against the running 
 
 ## Brand Commitments
 
-Name: diff2demo (lowercase). No logo, palette, or typeface exists yet.
+Name: diff2demo (lowercase). Logo: the mark in `src/components/LogoMark.tsx` (favicon `public/favicon.svg`) in DataXight's primary green (#80c149), with the wordmark's "2" in Accent Ink. That green is the Studio's accent (DESIGN.md); the Studio has light and dark themes.
 
 ## Evidence on Hand
 

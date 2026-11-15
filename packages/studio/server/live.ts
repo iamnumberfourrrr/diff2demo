@@ -5,7 +5,7 @@ import {
   LiveBusy, authProfilePath, openLivePage, validatePlan,
   type LiveInput, type LivePage, type LiveTarget, type PickVerb,
 } from '@diff2demo/core';
-import type { DemoId, Job, LivePageView, LiveState } from '../shared/api.ts';
+import type { DemoId, Job, LiveInstance, LivePageView, LiveState } from '../shared/api.ts';
 import { HttpError, STREAMED, asBody, bool, int, num, readJson, route, str, type Route } from './http.ts';
 import type { Bus, Queue } from './jobs.ts';
 import { announce, effective, ensureApp, type Env } from './pipelines.ts';
@@ -45,6 +45,8 @@ interface Entry {
   /** The newest frame a full viewer skipped, written once its socket drains. */
   waiting: Map<ServerResponse, Buffer>;
   idle?: NodeJS.Timeout;
+  /** When the last viewer left (ms); the page closes IDLE_MS later. Unset while someone watches. */
+  idleSince?: number;
 }
 
 export class LiveHub {
@@ -154,9 +156,24 @@ export class LiveHub {
 
   private armIdle(e: Entry): void {
     clearTimeout(e.idle);
-    if (e.clients.size) return;
+    if (e.clients.size) {
+      e.idleSince = undefined;
+      return;
+    }
+    e.idleSince = Date.now();
     e.idle = setTimeout(() => void this.close(e.did), IDLE_MS);
     e.idle.unref();
+  }
+
+  /** Every open Live Page, for the Live Pages menu. */
+  list(): LiveInstance[] {
+    return [...this.entries.values()]
+      .filter((e) => e.state !== 'closed')
+      .map((e) => ({
+        ...this.view(e),
+        viewers: e.clients.size,
+        ...(e.idleSince !== undefined && !e.clients.size && { closesAt: new Date(e.idleSince + IDLE_MS).toISOString() }),
+      }));
   }
 
   /** Streams the Demo's Live Page to one viewer until it disconnects. */
@@ -167,6 +184,7 @@ export class LiveHub {
     res.write(MJPEG_START);
     e.clients.add(res);
     clearTimeout(e.idle);
+    e.idleSince = undefined;
     if (e.last) this.deliver(e, res, mjpegPart(e.last));
     res.on('close', () => {
       e.clients.delete(res);
@@ -261,6 +279,7 @@ function liveInputs(v: unknown): LiveInput[] {
 export function liveRoutes(hub: LiveHub, env: Env): Route[] {
   const body = async (req: Parameters<typeof readJson>[0]) => asBody(await readJson(req));
   return [
+    route('GET', '/api/live', async () => hub.list()),
     route('POST', '/api/live/:did', async ({ params }) => hub.open(params.did)),
     route('DELETE', '/api/live/:did', async ({ params }) => {
       await hub.close(params.did);

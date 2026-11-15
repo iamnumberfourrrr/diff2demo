@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Clapperboard, ListChecks, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ListChecks, X } from 'lucide-react';
 import type { DemoId, Job } from '../../shared/api.ts';
 import { api, errorText } from '../api/client.ts';
+import { LogoMark } from './LogoMark.tsx';
 import { putJob, useJobs } from '../api/store.ts';
 import { demoHref } from '../router.ts';
 import { isActive, JOB_STATE_LABEL } from '../lib/format.ts';
+import { usePopover } from '../lib/usePopover.ts';
+import { LivePagesIndicator } from './LivePagesIndicator.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 
 export function TopBar({
   active,
@@ -20,8 +24,10 @@ export function TopBar({
   return (
     <header className="top">
       <a className="brand" href="#/">
-        <Clapperboard size={22} strokeWidth={1.75} aria-hidden="true" />
-        diff2demo
+        <LogoMark />
+        <span>
+          diff<span className="brand-2">2</span>demo
+        </span>
       </a>
       <nav className="nav" aria-label="Studio">
         <a href="#/" aria-current={active === 'projects' ? 'page' : undefined}>
@@ -36,7 +42,9 @@ export function TopBar({
       {crumb && <div className="crumb">{crumb}</div>}
       <div className="top-actions">
         {actions}
+        <LivePagesIndicator currentDemoId={demoId} />
         <JobsIndicator />
+        <ThemeToggle />
       </div>
     </header>
   );
@@ -55,25 +63,7 @@ function liveLine(job: Job): string {
 
 function JobsIndicator() {
   const { jobs } = useJobs();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && root.current?.contains(e.target)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const { open, setOpen, root } = usePopover<HTMLDivElement>();
 
   const active = jobs?.filter(isActive) ?? [];
   const recent = jobs?.filter((j) => !isActive(j)).slice(0, 20) ?? [];

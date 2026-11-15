@@ -1,6 +1,6 @@
 ---
 name: diff2demo Studio
-description: A storyboard pad for turning a Change into a narrated Demo; white sheets, graphite ink, three pencil colors.
+description: A storyboard pad for turning a Change into a narrated Demo; sheets on a cool pad, graphite ink, DataXight green for "where you are", three state pencils; light and dark.
 colors:
   pad: "#e9edf2"
   paper: "#f8f9fb"
@@ -16,8 +16,13 @@ colors:
   red-wash: "#fbe8e5"
   blue-pencil: "#1d4fa8"
   blue-wash: "#e1eaf8"
-  green-pencil: "#2f6e49"
-  green-wash: "#e1f0e6"
+  green-pencil: "#1d6b5a"
+  green-wash: "#dff0ea"
+  brand: "#80c149"
+  on-brand: "#14180f"
+  accent: "#4a8a1f"
+  accent-ink: "#3d7019"
+  accent-wash: "#ebf5e0"
 typography:
   frame-number:
     fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
@@ -131,38 +136,45 @@ components:
 
 **Creative North Star: "The Storyboard"**
 
-The Demo is a storyboard: a cool grey pad (#e9edf2) with white sheets laid on it, one sheet per Step, each holding the real Guide screenshot from its Take with its Narration beneath. The Studio is a working surface for review, not a dashboard. Filming marks the board in place, the way a director annotates frames with pencil, and the marks are the only color on the page.
+The Demo is a storyboard: a cool grey pad (#e9edf2) with sheets laid on it, one sheet per Step, each holding the real Guide screenshot from its Take with its Narration beneath. The Studio is a working surface for review, not a dashboard. Filming marks the board in place, the way a director annotates frames with pencil.
 
-Density is moderate and desktop-first: a three-column frame grid on the left, an inspector sheet on the right. Ink is graphite, rules are crisp 1px lines, corners are barely softened. Three pencil colors carry all state meaning (red for failure and correction, blue for selection, focus and notes, green for passed). Everything else is neutral, so a failed Step is the loudest thing on screen.
+Density is moderate and desktop-first: a three-column frame grid on the left, an inspector sheet on the right. Ink is graphite, rules are crisp 1px lines, corners are barely softened. DataXight green marks "where you are" and the one primary action; three pencils carry state (red for failure and correction, blue for running, teal-green for passed). Everything else is neutral, so a failed Step is the loudest thing on screen.
 
 **Key Characteristics:**
-- Cool pad ground, white sheets, 1px rules; no decorative fills.
+- Cool pad ground, sheets, 1px rules; no decorative fills. Light and dark are the same board, day and night.
 - Archivo at variable width: condensed for frame numbers, headings and labels, normal width for reading text.
 - Fragment Mono only for selectors, SHAs, diffs and logs.
-- Red, blue and green pencil are semantic and never decorative.
+- DataXight green and the red, blue and green pencils are semantic and never decorative.
 - Marks are drawn vector strokes (check, X, ring, brackets), not filled icons or stickers.
 
 ## Colors
 
-A cool-neutral palette with exactly three semantic accents. Each accent has a strong stroke value and a pale wash for fills.
+A cool-neutral palette, one brand accent, three state pencils. Each has a stroke value and a pale wash for fills. Every token is defined once in `base.css` as `light-dark(light, dark)`; the hex values below are the light ones.
 
-### Primary
-- **Blue Pencil** (#1d4fa8): selection, focus rings, the current nav tab underline, SHA chips, Fingerprint-box selection, links, text selection, running state. Marks "where you are" and "what you may edit".
+### Primary: DataXight Green
+- **Brand Green** (#80c149): DataXight's primary color. Fills only, always with **On Brand** (#14180f) text: the logo tile, the primary button, text selection, count badges, the Pick label. Too light for strokes or text on a light sheet.
+- **Accent** (#4a8a1f; dark #8fd15a): the stroke weight (3:1 on sheet): focus rings, the current nav and tab underline, selected frame, Action and Fingerprint box, the Pick hover box, Live Page click marks.
+- **Accent Ink** (#3d7019; dark #9bd76a): the text weight (4.5:1): links, SHA chips, the open Demo's title, the "after" label of a Repair, the wordmark's "2".
+- **Accent Wash** (#ebf5e0; dark #1c2a12): the open Demo in the sidebar, the selected Change, SHA chips, the "after" row of a Repair, a just-added Action.
 
-### Secondary
-- **Red Pencil** (#bd2a20): failed Steps, the failure banner border, the ring around a failed sheet, the brand mark glyph, errors. **Red Ink** (#a8231a) is the text-weight variant for small type on white or wash. **Red Wash** (#fbe8e5) fills failure surfaces and the "before" row of a Repair.
-- **Green Pencil** (#2f6e49): passed only: check marks, passed badge, done jobs. **Green Wash** (#e1f0e6) backs passed badges and ok banners.
+### State pencils
+- **Red Pencil** (#bd2a20): failed Steps, the failure banner border, the ring around a failed sheet, errors, the picked element. **Red Ink** (#a8231a) is the text-weight variant for small type on white or wash. **Red Wash** (#fbe8e5) fills failure surfaces and the "before" row of a Repair.
+- **Blue Pencil** (#1d4fa8): running only: the live badge, running jobs and progress, the running banner. **Blue Wash** (#e1eaf8) backs them.
+- **Green Pencil** (#1d6b5a): passed only: check marks, passed badge, done jobs, Rendered. It leans teal so it never reads as the yellow-green accent. **Green Wash** (#dff0ea) backs passed badges and ok banners.
 
 ### Neutral
 - **Cool Pad** (#e9edf2): the page ground under every screen.
-- **Sheet White** (#ffffff): frames, inspector, top bar, inputs, menus.
+- **Sheet** (#ffffff; dark #161a20): frames, inspector, top bar, inputs, menus.
 - **Paper** (#f8f9fb) and **Paper Grey** (#eef1f5): image wells, hover fills, disabled fields, skeleton base.
-- **Graphite Ink** (#1d2128): primary text and the primary button fill.
-- **Ink Soft** (#444c5a) and **Ink Quiet** (#596273): secondary and tertiary text; both hold AA on sheet and pad.
+- **Graphite Ink** (#1d2128; dark #e6e9ee): primary text and inverted fills (current rail Step, pressed toggle, Action number, Current badge) whose label is Sheet.
+- **Ink Soft** (#444c5a) and **Ink Quiet** (#596273): secondary and tertiary text; both hold AA on sheet and pad in both themes.
 - **Hairline Rule** (#c9d0da): resting borders between and inside sheets. **Strong Rule** (#8f99a9): control borders, image wells, popover edges.
 
+### Dark
+The same board at night: pad #0d1014, sheets lifted to #161a20, Paper #1b2027 and Paper Grey #222831 above them, Ink #e6e9ee. Pencils brighten to keep contrast (red #f2766c, blue #7aa7f5, green #5cc8b0, accent #8fd15a); washes turn to deep tints. Floating layers keep their shadow, darker. The Studio follows the OS until the top-bar Theme button (System → Light → Dark) pins a choice; index.html applies a pinned choice before first paint.
+
 ### Named Rules
-**The Pencil Rule.** Red marks only failures and corrections, blue only selection, focus and notes, green only passed. A pencil color never decorates.
+**The Pencil Rule.** Green accent marks only where you are and the primary action; red only failures and corrections; blue only running; teal-green only passed. No color ever decorates.
 **The Silent Ground Rule.** Everything that is not a state is neutral. If nothing failed, nothing is red.
 
 ## Typography
@@ -212,28 +224,28 @@ Small, crisp, rectilinear. Controls, frames and the inspector use 4px radius; ba
 
 ### Buttons
 - **Shape:** 4px radius, 34px tall (28px small), 1px Strong Rule border.
-- **Default:** white sheet, graphite label (600, width 90%); hover Paper Grey with Ink Soft border; active Hairline Rule fill.
-- **Primary:** Graphite Ink fill, white label; hover #333a46.
+- **Default:** Sheet fill, graphite label (600, width 90%); hover Paper Grey with Ink Soft border; active Hairline Rule fill.
+- **Primary:** Brand Green fill, On Brand label; hover a step deeper. One per view: Render, Plan, Film.
 - **Danger:** Red Ink label and Red Pencil border; hover Red Wash.
 - **Disabled:** Paper Grey, Ink Quiet label, Hairline border.
 - **Icon button:** same border, hover shifts border to Ink Soft.
 
 ### Chips and Badges
-- **Style:** 3px radius, 1px border, 13px condensed label. Neutral is Paper with Strong Rule. Passed, failed and live use the matching pencil text, border and wash. SHA chips are mono on Blue Wash.
+- **Style:** 3px radius, 1px border, 13px condensed label. Neutral is Paper with Strong Rule. Passed, failed and live use the matching pencil text, border and wash. SHA chips are mono Accent Ink on Accent Wash.
 
 ### Frame (signature)
-A white 4px sheet with 12px padding: frame number, status and duration on top, a 16:9 screenshot well, Narration, then Action lines in mono. Hover darkens the border to Ink Quiet; selected is Blue Pencil border; focus is a 2px blue outline offset 3px. A 30px stamp in the corner holds a drawn green check or red X. A failed frame gets the red ring and a red "Repair ready" tab straddling its top edge.
+A 4px sheet with 12px padding: frame number, status and duration on top, a 16:9 screenshot well, Narration, then Action lines in mono. Hover darkens the border to Ink Quiet; selected is an Accent border; focus is a 2px Accent outline offset 3px. A 30px stamp in the corner holds a drawn green check or red X. A failed frame gets the red ring and a red "Repair ready" tab straddling its top edge.
 
 ### Inspector
-A white sheet at 4px radius, 16px padding, 14px gap. Order: Repair proposal, Narration, voice, Guide shot with Fingerprint boxes. The Repair shows before (Red Wash) and after (Blue Wash) rows with struck-through old values.
+A sheet at 4px radius, 16px padding, 14px gap. Order: Repair proposal, Narration, voice, Guide shot with Fingerprint boxes. The Repair shows before (Red Wash) and after (Accent Wash) rows with struck-through old values.
 
 ### Inputs / Fields
-- **Style:** white, 1px Strong Rule, 4px radius, 7px 10px padding. Labels are condensed 600 13px above.
-- **Focus:** 2px Blue Pencil outline, border turns blue.
+- **Style:** Sheet fill, 1px Strong Rule, 4px radius, 7px 10px padding. Labels are condensed 600 13px above.
+- **Focus:** 2px Accent outline, border turns Accent.
 - **Error:** Red Pencil border and a faint red-white fill. **Disabled:** Paper Grey, dashed border.
 
 ### Navigation
-White 56px top bar, hairline-strong bottom border. Wordmark at left, Projects and Demo tabs (condensed 600; active has Ink text and a 3px Blue Pencil underline), Change identity crumb, then Film and Render at the right. Below 1180px the gaps tighten and the render note hides.
+Sheet-colored 56px top bar, hairline-strong bottom border. Logo at left (the mark, a diff's plus and minus turning into a play button on a Brand Green tile, plus the wordmark), Projects and Demo tabs (condensed 600; active has Ink text and a 3px Accent underline), Change identity crumb, then Film and Render, Live Pages, Jobs and Theme at the right. Below 1180px the gaps tighten and the render note hides.
 
 ### Banners
 Grid of icon, text, action. Failure is Red Wash with 1.5px Red Pencil border; ok is green; running is blue; quiet is Paper with Strong Rule.
@@ -245,12 +257,13 @@ Grid of icon, text, action. Failure is Red Wash with 1.5px Red Pencil border; ok
 - **Do** put the failure first: banner, red ring, then Repair at the top of the inspector.
 - **Do** show the real screenshot before describing it.
 - **Do** draw marks as square-capped 2.5px vector strokes and animate them in with a draw or clip reveal.
-- **Do** use a 2px Blue Pencil focus outline on every interactive element.
+- **Do** use a 2px Accent focus outline on every interactive element.
+- **Do** define every new color as a `light-dark()` token in `base.css`; never a raw hex or `#fff` in a component rule.
 - **Do** honor `prefers-reduced-motion`; animations collapse to 1ms.
 - **Do** use tabular numerals and the width axis for numerals and labels.
 
 ### Don't:
-- **Don't** use red, blue or green for decoration, hover flourish or branding beyond the red brand glyph.
+- **Don't** use green, red or blue for decoration or hover flourish, or put Brand Green behind light text.
 - **Don't** put a resting shadow on a sheet; shadows are for floating layers.
 - **Don't** exceed 4px radius on sheets and controls, or add pill shapes beyond the count badge.
 - **Don't** set prose in Fragment Mono or selectors in Archivo.

@@ -7,6 +7,7 @@ import type {
   DemoSummary,
   Job,
   LiveInput,
+  LiveInstance,
   LivePageView,
   LiveResult,
   LiveTarget,
@@ -121,6 +122,7 @@ export const api = {
   synthesizeVoice: (did: string, step: number) => request<ClipInfo>('POST', `/api/demos/${did}/voice/${step}`),
   render: (did: string) => request<Job>('POST', `/api/demos/${did}/render`),
 
+  liveList: () => request<LiveInstance[]>('GET', '/api/live'),
   openLive: (did: string) => request<LivePageView>('POST', `/api/live/${did}`),
   closeLive: (did: string) => request<unknown>('DELETE', `/api/live/${did}`),
   liveInput: (did: string, events: LiveInput[]) => request<LiveResult>('POST', `/api/live/${did}/input`, { events }),

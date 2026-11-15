@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MoreHorizontal, PanelRightClose, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
@@ -12,6 +12,9 @@ import { OutputsTab } from './OutputsTab.tsx';
 import { RepairCard } from './RepairCard.tsx';
 import { StartPoint } from './StartPoint.tsx';
 import { StepDetail } from './StepDetail.tsx';
+
+/** How long a Step panel takes to open or close (motion.css `.step-panel`). */
+const PANEL_MS = 300;
 
 /** The right-hand pane: Start Point, Setup and every Step as an accordion (Plan tab), or the outputs. */
 export function StepPane({
@@ -56,6 +59,19 @@ export function StepPane({
 }) {
   const [tab, setTab] = useState('plan');
   const [expanded, setExpanded] = useState(true);
+  // The Step whose panel is closing keeps its detail rendered while the panel animates shut; derived during render
+  // so the closing panel never commits empty (it would collapse from nothing).
+  const [shown, setShown] = useState(current);
+  const [leaving, setLeaving] = useState<number | null>(null);
+  if (shown !== current) {
+    setShown(current);
+    setLeaving(shown);
+  }
+  useEffect(() => {
+    if (leaving === null) return;
+    const t = setTimeout(() => setLeaving(null), PANEL_MS + 100);
+    return () => clearTimeout(t);
+  }, [leaving]);
   const [drafting, setDrafting] = useState(false);
   const steps = plan.steps;
   const hasSetup = (plan.setup ?? []).length > 0;
@@ -126,7 +142,11 @@ export function StepPane({
               className="step-accordion"
               value={expanded ? [String(current)] : []}
               onValueChange={(v) => {
-                const open = Array.isArray(v) ? v.filter((x) => x !== String(current)).at(-1) : undefined;
+                // One Step open at a time. While one is open, the newly clicked item is the one that isn't it (none:
+                // its own header was clicked, so collapse). While all are collapsed, the clicked item is the only one,
+                // and may be the current Step itself.
+                const list = Array.isArray(v) ? v : [];
+                const open = list.find((x) => !(expanded && x === String(current)));
                 if (open !== undefined) {
                   onSelect(Number(open));
                   setExpanded(true);
@@ -141,7 +161,7 @@ export function StepPane({
                       <span className="step-line muted">Runs before filming, never shown</span>
                     </AccordionTrigger>
                   </AccordionHeader>
-                  <AccordionPanel className="step-panel">{current === -1 && detail(-1)}</AccordionPanel>
+                  <AccordionPanel className="step-panel">{(current === -1 || leaving === -1) && detail(-1)}</AccordionPanel>
                 </AccordionItem>
               )}
               {steps.map((s, i) => (
@@ -153,7 +173,7 @@ export function StepPane({
                       <StatusWord state={frameState(demo, i, recording)} />
                     </AccordionTrigger>
                   </AccordionHeader>
-                  <AccordionPanel className="step-panel">{current === i && detail(i)}</AccordionPanel>
+                  <AccordionPanel className="step-panel">{(current === i || leaving === i) && detail(i)}</AccordionPanel>
                 </AccordionItem>
               ))}
             </Accordion>

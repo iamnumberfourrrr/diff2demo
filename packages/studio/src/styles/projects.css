@@ -70,41 +70,6 @@
   padding-top: 14px;
 }
 
-.section > summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--ink-2);
-  user-select: none;
-}
-
-.section > summary::-webkit-details-marker {
-  display: none;
-}
-
-.section > summary svg {
-  transition: transform 180ms var(--ease);
-}
-
-.section[open] > summary svg {
-  transform: rotate(90deg);
-}
-
-.section > summary:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-
-.section > summary .muted {
-  font-weight: 400;
-  margin-left: auto;
-}
-
 .section h3 {
   margin: 0 0 10px;
   font-size: 14px;
@@ -112,11 +77,59 @@
   color: var(--ink-2);
 }
 
+/* Collapsible bodies hold their children's margins, so a closing panel shrinks all the way to its header. */
+.project-body,
+.disclosure-body {
+  display: flow-root;
+}
+
 .config {
   margin-top: 14px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 18px;
+}
+
+/* Essentials span the form; everything else waits behind More settings. */
+.config > fieldset:first-child,
+.config-more {
+  grid-column: 1 / -1;
+}
+.config-more .disclosure-body > .config {
+  margin-top: 8px;
+}
+
+/* A Collapsible's header button: looks like the section heading it replaces. */
+.disclosure-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.disclosure-trigger.small {
+  font-size: 13px;
+  font-weight: 650;
+  padding: 6px 0;
+}
+.disclosure-trigger:hover { color: var(--ink); }
+.disclosure-trigger svg { flex: none; transition: transform 180ms var(--ease); }
+.disclosure-trigger[aria-expanded='true'] svg { transform: rotate(90deg); }
+.disclosure-trigger .muted { font-weight: 400; margin-left: auto; }
+.disclosure-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 .config fieldset {
@@ -340,7 +353,7 @@
 }
 
 .demo-link:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -511,7 +524,6 @@
   list-style: none;
   margin: 6px 0 0;
   padding: 0 0 0 10px;
-  border-left: 1px solid var(--rule);
   display: grid;
   gap: 2px;
 }
@@ -527,9 +539,29 @@
 .sidebar-demo:hover {
   background: var(--paper-2);
 }
+/* The open Demo: an accent wash and accent title, no edge bar. */
 .sidebar-demo[aria-current='page'] {
-  background: var(--paper-2);
-  box-shadow: inset 3px 0 0 var(--blue);
+  background: var(--accent-wash);
+}
+.sidebar-demo[aria-current='page'] .demo-title {
+  color: var(--accent-ink);
+}
+.sidebar-demo-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.badge.small {
+  padding: 0 6px;
+  font-size: 11.5px;
+  line-height: 18px;
+}
+/* Rendered: the Demo is finished, so it reads as the strongest green. */
+.badge.done {
+  color: var(--sheet);
+  border-color: var(--green);
+  background: var(--green);
 }
 .sidebar-demo .demo-title {
   white-space: nowrap;
@@ -543,7 +575,7 @@
 .demo-tab-close:focus-visible,
 .project-toggle:focus-visible,
 .change-pick:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 @media (max-width: 899px) {
@@ -553,7 +585,7 @@
     bottom: 0;
     left: 0;
     z-index: 20;
-    box-shadow: 0 8px 24px rgb(29 33 40 / 0.18);
+    box-shadow: 0 8px 24px var(--shadow);
   }
 }
 
@@ -579,7 +611,7 @@
   border-bottom: 3px solid transparent;
 }
 .demo-tab.active {
-  border-bottom-color: var(--blue);
+  border-bottom-color: var(--accent);
   background: var(--sheet);
 }
 .demo-tab-link {
@@ -682,20 +714,20 @@
   border: 1px solid var(--rule-strong);
   border-radius: 3px;
   background: var(--sheet);
-  color: var(--blue);
+  color: var(--accent-ink);
 }
 .change-pick:hover {
   border-color: var(--ink-2);
 }
 .change-pick[aria-pressed='true'] {
-  background: var(--blue-wash);
-  border-color: var(--blue);
+  background: var(--accent-wash);
+  border-color: var(--accent);
 }
 .change.selected {
   margin: 0 -8px;
   padding-left: 8px;
   padding-right: 8px;
-  background: var(--blue-wash);
+  background: var(--accent-wash);
 }
 .changes {
   margin-top: 6px;

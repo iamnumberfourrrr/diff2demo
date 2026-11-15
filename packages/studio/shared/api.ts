@@ -237,6 +237,14 @@ export interface LivePageView {
   source: 'launch' | 'attach' | 'remote';
 }
 
+/** An open Live Page as the Live Pages menu shows it: its view, who is watching, and when it closes on its own. */
+export interface LiveInstance extends LivePageView {
+  /** Studio tabs streaming it now. */
+  viewers: number;
+  /** ISO 8601: when it closes because nobody has watched it for 10 minutes; absent while someone watches. */
+  closesAt?: string;
+}
+
 export interface AuthProfileInfo {
   name: string;
   /** ISO 8601 (file mtime). */
@@ -276,6 +284,7 @@ export interface ApiError { error: string; details?: string[] }
  *   POST   /api/demos/:did/narration {plan, steps?}   → {narrations: {step, text}[]}   planner drafts one line per Step (default: every Step with empty Narration); the UI writes them into the Plan
  *
  *   Live Page (one per Demo; the UI applies every returned Action to its Plan draft: the server never writes the Plan):
+ *   GET    /api/live                                  → LiveInstance[]          every open Live Page, with viewers and when an unwatched one closes
  *   POST   /api/live/:did                             → LivePageView           open (or return the open one); starts the Target App and goes to the Plan's startPath
  *   DELETE /api/live/:did                             → {}                      close
  *   GET    /api/live/:did/stream                      → multipart/x-mixed-replace JPEG frames; the page closes 10 min after its last viewer leaves

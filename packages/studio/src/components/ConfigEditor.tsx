@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ScanSearch } from 'lucide-react';
+import { ChevronRight, ScanSearch } from 'lucide-react';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import type { AuthProfileInfo, ProjectConfigDTO, ProjectId, ProjectSummary } from '../../shared/api.ts';
 import { api, failureOf, type Failure } from '../api/client.ts';
 import { putProject } from '../api/store.ts';
@@ -84,7 +85,8 @@ export function ConfigEditor({
   const browser: Browser = draft.browser ?? { source: 'launch' };
   const voice: Voice = draft.voice ?? { provider: 'kokoro' };
   const planner: Planner = draft.planner ?? { provider: 'openrouter' };
-  const viewport = draft.viewport ?? { width: 1280, height: 800 };
+  // The engine's default, so an unset viewport shows what filming will actually use.
+  const viewport = draft.viewport ?? { width: 1920, height: 1080 };
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -138,6 +140,32 @@ export function ConfigEditor({
             onChange={(e) => edit({ ...draft, start: text(e.target.value) })}
           />
         </label>
+        <label className="field">
+          <span>Auth Profile</span>
+          <select
+            className="select"
+            value={draft.authProfile ?? ''}
+            onChange={(e) => edit({ ...draft, authProfile: text(e.target.value) })}
+          >
+            <option value="">None</option>
+            {profiles.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+
+      <Collapsible className="config-more">
+        <CollapsibleTrigger className="disclosure-trigger small">
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+          More settings: browser, viewport, pages, voice, planner, render
+        </CollapsibleTrigger>
+        <CollapsiblePanel className="disclosure-body">
+        <div className="config">
+      <fieldset>
+        <legend>Browser</legend>
         <div className="field pair">
           <span>Viewport</span>
           <div>
@@ -196,32 +224,17 @@ export function ConfigEditor({
             <span>Show the browser window while filming</span>
           </label>
         )}
-        <label className="field">
-          <span>Auth Profile</span>
-          <select
-            className="select"
-            value={draft.authProfile ?? ''}
-            onChange={(e) => edit({ ...draft, authProfile: text(e.target.value) })}
-          >
-            <option value="">None</option>
-            {profiles.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
       </fieldset>
 
       <fieldset>
-        <legend>Pages</legend>
+        <legend>Changes</legend>
         <label className="field wide">
-          <span>UI paths, one per line</span>
+          <span>UI files (globs), one per line: Changes and planning read only these</span>
           <textarea
             className="textarea mono"
             rows={3}
             value={lists.ui}
-            placeholder={'/\n/settings'}
+            placeholder={'src/**/*.tsx\napp/**/*.css'}
             onChange={(e) => {
               setLists({ ...lists, ui: e.target.value });
               setDirty(true);
@@ -318,6 +331,9 @@ export function ConfigEditor({
           />
         </label>
       </fieldset>
+        </div>
+        </CollapsiblePanel>
+      </Collapsible>
 
       {failure && (
         <div className="banner" role="alert">
