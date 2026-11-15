@@ -24,10 +24,10 @@ export function App() {
         </div>
       )}
       <div className="workspace">
-        <ProjectSidebar activeDemoId={demoId} />
+        <ProjectSidebar activeDemoId={demoId} activeProjectId={route.name === 'projects' ? route.projectId : undefined} />
         <div className="workspace-main">
           <DemoTabs activeId={demoId} />
-          {route.name === 'demo' ? <DemoScreen key={route.demoId} demoId={route.demoId} /> : <ProjectsScreen />}
+          {route.name === 'demo' ? <DemoScreen key={route.demoId} demoId={route.demoId} /> : <ProjectsScreen projectId={route.projectId} />}
         </div>
       </div>
     </div>

@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 
-export type Route = { name: 'projects' } | { name: 'demo'; demoId: string };
+/** `projects` shows one Project at a time; without an id it shows the first. */
+export type Route = { name: 'projects'; projectId?: string } | { name: 'demo'; demoId: string };
 
 export function parseRoute(hash: string): Route {
-  const m = /^#\/demo\/([^/]+)$/.exec(hash);
-  if (m?.[1]) return { name: 'demo', demoId: decodeURIComponent(m[1]) };
+  const demo = /^#\/demo\/([^/]+)$/.exec(hash);
+  if (demo?.[1]) return { name: 'demo', demoId: decodeURIComponent(demo[1]) };
+  const project = /^#\/project\/([^/]+)$/.exec(hash);
+  if (project?.[1]) return { name: 'projects', projectId: decodeURIComponent(project[1]) };
   return { name: 'projects' };
 }
 
 export function demoHref(demoId: string): string {
   return `#/demo/${encodeURIComponent(demoId)}`;
+}
+
+export function projectHref(projectId: string): string {
+  return `#/project/${encodeURIComponent(projectId)}`;
 }
 
 export function useRoute(): Route {

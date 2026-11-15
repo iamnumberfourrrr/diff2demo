@@ -84,7 +84,7 @@ function JobsIndicator() {
             {JOB_STATE_LABEL[first.state]}
           </span>
         ) : (
-          'Jobs'
+          <span className="btn-text">Jobs</span>
         )}
         {active.length > 0 && <span className="count" aria-label={`${active.length} active`}>{active.length}</span>}
       </button>

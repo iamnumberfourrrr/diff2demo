@@ -13,6 +13,7 @@ import { TopBar } from '../components/TopBar.tsx';
 import { DEMO_STATE_LABEL, isActive, isLockedState, seconds, stateTone } from '../lib/format.ts';
 import { activeFailure, frameState, unfilmed } from '../lib/run.ts';
 import { useStoredFlag } from '../lib/stored.ts';
+import { projectHref } from '../router.ts';
 
 export function DemoScreen({ demoId }: { demoId: string }) {
   const { demo, error } = useDemo(demoId);
@@ -125,7 +126,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
     try {
       await api.removeDemo(demo.id);
       dropDemo(demo.id);
-      window.location.hash = '#/';
+      window.location.hash = projectHref(demo.projectId);
     } catch (e) {
       setError(errorText(e));
     }

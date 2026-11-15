@@ -24,6 +24,12 @@ colors:
   accent-ink: "#3d7019"
   accent-wash: "#ebf5e0"
 typography:
+  display:
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "40px"
+    fontWeight: 800
+    letterSpacing: "-0.01em"
+    fontVariation: "'wdth' 66"
   frame-number:
     fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
     fontSize: "30px"
@@ -68,7 +74,9 @@ spacing:
   xs: "4px"
   sm: "8px"
   md: "12px"
-  lg: "20px"
+  lg: "16px"
+  xl: "20px"
+  2xl: "24px"
 components:
   button:
     backgroundColor: "{colors.sheet}"
@@ -200,7 +208,9 @@ The same board at night: pad #0d1014, sheets lifted to #161a20, Paper #1b2027 an
 
 ## Layout
 
-Desktop-only, built for 1440 and down to about 1180. The screen is a fixed-height column: a 56px top bar, then the screen body that scrolls inside its own panes. The Demo workspace is a two-column grid: frame grid left (fluid), inspector right at `clamp(360px, 42vw, 600px)`, 20px gap and a hairline divider. Frames sit in three columns (gap 18px by 22px) and drop to two at 1180px and below. Page padding is 20px; sheet padding is 12px (frames) and 16px (inspector). Rhythm steps are 4, 8, 12, 20px, with 10, 14 and 18px for control and section gaps. The failure banner sits between the top bar and the grid, and the Repair proposal leads the inspector.
+Desktop-only, built for 1440 and down to about 1100. The screen is a fixed-height column: a 56px top bar, then the screen body that scrolls inside its own panes. The Demo workspace is a two-column grid: frame grid left (fluid), inspector right at `clamp(340px, 34vw, 520px)`, 24px gap and a hairline divider. Frames sit in three columns 16px apart and drop to two at 1180px and below.
+
+Spacing runs on a 4px scale: 4, 8, 12, 16, 20, 24 (2px and 6px only inside a control or a title-plus-meta pair). Page gutters and the top bar's side padding are 24px; sheets pad 20px (project, panel), 16px (Start Point, inspector panels) and 12px (frames, Steps, Actions); sheets stack 16px apart. Inside a sheet the rhythm is tight-then-generous: 8px from a heading to its content and between a field and its button, 20px between groups, with each rule-separated group opening 20px above its rule and 16 to 20px below it, so headings sit closer to what they label than to what came before. Small tools share a row with the label they belong to rather than taking a row of their own (the Step's move and remove buttons sit on the Narration label's row). The top bar is a size container: below 1000px of its own width the Change crumb goes, below 900px the Live Pages and Jobs labels collapse to icon and count. The failure banner sits between the top bar and the grid, and the Repair proposal leads the inspector.
 
 Known limit: mobile (390px) is not a product target; the top bar overflows there and a 760px query only adjusts the Demo screen.
 
@@ -249,6 +259,11 @@ Sheet-colored 56px top bar, hairline-strong bottom border. Logo at left (the mar
 
 ### Banners
 Grid of icon, text, action. Failure is Red Wash with 1.5px Red Pencil border; ok is green; running is blue; quiet is Paper with Strong Rule.
+
+### Projects screen
+One Project at a time (`#/project/<id>`, else the first). A sticky tab row of Project names with Demo counts sits under the top bar; the sidebar's Project links go to the same place. The Project opens with its name at 40px condensed and its path in mono, the git button and Settings at the right. If the config is missing or unreadable, a failure banner comes next with "Open settings". Then **Demos**: a board of sheets (`auto-fill`, 220px minimum), each with the first Guide shot at 16:9 on top and, below it, the title, state badge, where it came from (SHA chip, `uncommitted`, or `Brief`) and Steps · age. Demos that need a decision come first and wear the red ring; work in flight comes next. Then **New Demo**: one sheet whose tabs pick the source (From commits, From a Brief, Blank, and Pull request off until M3). The Changes list is a bordered, scrolling box with picked rows in Accent Wash, and the primary button sits at the foot. Settings (config and Remove) opens as a 640px sheet from the right edge over a dimmed page. The side column (Add a Project, Auth Profiles) sticks while the Project scrolls and moves under it below 1180px.
+
+**Many Projects.** The tab row holds at most five: the open Project plus the most recently worked on (newest Demo), kept in list order so tabs never jump. With more, a search field at the end of the row ("All N projects") finds any Project by name or path; Enter takes the first match and the field empties after the jump. The sidebar lists every Project as one row with its Demo count and expands only the Project on screen (the one shown, or the open Demo's), so it grows by one row per Project, not by every Demo.
 
 ## Do's and Don'ts
 

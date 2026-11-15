@@ -134,11 +134,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 520px);
   grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
+  gap: 24px;
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
-  padding: 12px 20px 0;
+  padding: 16px 24px 0;
   overflow: hidden;
 }
 .demo-work.pane-closed { grid-template-columns: minmax(0, 1fr) 44px; }
@@ -147,7 +147,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding-bottom: 16px;
 }
 .demo-center > * { flex: none; }
@@ -193,7 +193,7 @@
   min-height: 0;
   display: grid;
   border-left: 1px solid var(--rule);
-  padding-left: 20px;
+  padding-left: 24px;
 }
 .pane-tabs { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .side-head {
@@ -209,8 +209,8 @@
   overflow: auto;
   display: grid;
   align-content: start;
-  gap: 14px;
-  padding: 14px 4px 24px 0;
+  gap: 16px;
+  padding: 16px 4px 24px 0;
 }
 .side-body[hidden] { display: none; }
 
@@ -241,8 +241,8 @@
 
 .start-point {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 16px;
   background: var(--sheet);
   border: 1px solid var(--rule);
   border-radius: 4px;
@@ -253,10 +253,10 @@
 .start-point-head .muted { font-size: 13px; }
 .start-point .btn.primary { justify-self: start; }
 .start-point-facts { font-size: 12.5px; }
-.sign-in { display: grid; gap: 6px; }
+.sign-in { display: grid; gap: 8px; }
 .sign-in p { font-size: 13px; }
 
-.steps { display: grid; gap: 10px; }
+.steps { display: grid; gap: 12px; }
 .steps.muted-until-start { opacity: 0.55; }
 .empty-steps {
   padding: 16px;
@@ -285,7 +285,7 @@
 .step-num { font-size: 20px; font-weight: 800; font-stretch: 66%; line-height: 1; font-variant-numeric: tabular-nums; }
 .step-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .step-line.needs { color: var(--red-ink); font-weight: 600; }
-.step-panel { padding: 0 12px 14px; }
+.step-panel { padding: 4px 12px 16px; }
 .step-panel[hidden] { display: none; }
 .pane-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -297,7 +297,7 @@
   padding: 4px 12px 4px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px 22px;
+  gap: 16px;
   min-width: 0;
 }
 .frames > li { min-width: 0; }
@@ -499,19 +499,20 @@
 
 /* ---------- Step detail ---------- */
 
-.step-detail { min-width: 0; display: grid; align-content: start; gap: 14px; }
-.step-tools { display: flex; gap: 6px; justify-content: flex-end; }
+/* Groups inside a Step: 20px between them, 16px from each rule to its heading, 8px from heading to content. */
+.step-detail { min-width: 0; display: grid; align-content: start; gap: 20px; }
+.step-tools { display: flex; gap: 4px; flex: none; }
 .guide-note { margin: 0; font-size: 13px; }
-.narration-block { display: grid; gap: 6px; justify-items: start; }
-.narration { display: grid; gap: 4px; width: 100%; }
-.narration .textarea { min-height: 96px; }
-.narration .needs { margin-left: 6px; font-style: normal; font-weight: 600; color: var(--red-ink); }
+.narration-block { display: grid; gap: 8px; justify-items: start; }
+.narration-head { justify-self: stretch; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.narration-block .textarea { min-height: 96px; }
+.narration-block .needs { margin-left: 6px; font-style: normal; font-weight: 600; color: var(--red-ink); }
 
 .voice,
 .take {
   display: grid;
   gap: 8px;
-  padding-top: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--rule);
 }
 .voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -524,8 +525,8 @@
 
 /* ---------- Action list ---------- */
 
-.actions { display: grid; gap: 10px; min-width: 0; }
-.actions-title { font-size: 14px; font-weight: 650; padding-top: 12px; border-top: 1px solid var(--rule); }
+.actions { display: grid; gap: 8px; min-width: 0; }
+.actions-title { font-size: 14px; font-weight: 650; padding-top: 16px; border-top: 1px solid var(--rule); }
 .action-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .action-words { flex: 1 1 12ch; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
 .action {

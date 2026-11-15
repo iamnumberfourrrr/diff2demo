@@ -71,7 +71,7 @@ export function LivePagesIndicator({ currentDemoId }: { currentDemoId?: string }
     <div className="jobs" ref={root}>
       <button type="button" className="btn small jobs-btn" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
         <MonitorPlay size={16} strokeWidth={1.75} aria-hidden="true" />
-        Live Pages
+        <span className="btn-text">Live Pages</span>
         {pages.length > 0 && <span className="count" aria-label={`${pages.length} open`}>{pages.length}</span>}
       </button>
       {open && (

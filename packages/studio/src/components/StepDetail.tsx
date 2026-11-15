@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowDown, ArrowUp, Clapperboard, ListEnd, Mic, Sparkles, Trash2 } from 'lucide-react';
 import type { DemoDetail, Plan } from '../../shared/api.ts';
 import { api, errorText } from '../api/client.ts';
@@ -71,25 +71,10 @@ export function StepDetail({
     for (const n of narrations) edit((p) => setNarration(p, n.step, n.text));
   });
 
+  const narrationId = useId();
+
   return (
     <section className="step-detail" aria-label={isStep ? `Step ${step + 1}` : 'Setup'}>
-      {isStep && (
-        <div className="step-tools">
-          <button type="button" className="icon-btn" aria-label={`Move Step ${step + 1} up`} disabled={locked || step === 0}
-            onClick={() => { edit((p) => moveStep(p, step, -1)); onStepsChanged(step - 1); }}>
-            <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button type="button" className="icon-btn" aria-label={`Move Step ${step + 1} down`} disabled={locked || step === count - 1}
-            onClick={() => { edit((p) => moveStep(p, step, 1)); onStepsChanged(step + 1); }}>
-            <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <button type="button" className="icon-btn danger" aria-label={`Remove Step ${step + 1}`} disabled={locked}
-            onClick={() => { edit((p) => removeStep(p, step)); onStepsChanged(Math.min(step, count - 2)); }}>
-            <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
       {error && (
         <div className="banner" role="alert">
           <div>
@@ -101,16 +86,34 @@ export function StepDetail({
 
       {isStep && (
         <div className="narration-block">
-          <label className="field narration">
-            <span>Narration {silent && <em className="needs">needs a line</em>}</span>
-            <textarea
-              className="textarea"
-              value={narration}
-              disabled={locked}
-              placeholder="What the voice says while this Step plays"
-              onChange={(e) => edit((p) => setNarration(p, step, e.target.value))}
-            />
-          </label>
+          {/* The Step's move and remove tools share the Narration label's row instead of taking a row of their own. */}
+          <div className="narration-head">
+            <label className="field-label" htmlFor={narrationId}>
+              Narration {silent && <em className="needs">needs a line</em>}
+            </label>
+            <div className="step-tools">
+              <button type="button" className="icon-btn" aria-label={`Move Step ${step + 1} up`} disabled={locked || step === 0}
+                onClick={() => { edit((p) => moveStep(p, step, -1)); onStepsChanged(step - 1); }}>
+                <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+              <button type="button" className="icon-btn" aria-label={`Move Step ${step + 1} down`} disabled={locked || step === count - 1}
+                onClick={() => { edit((p) => moveStep(p, step, 1)); onStepsChanged(step + 1); }}>
+                <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+              <button type="button" className="icon-btn danger" aria-label={`Remove Step ${step + 1}`} disabled={locked}
+                onClick={() => { edit((p) => removeStep(p, step)); onStepsChanged(Math.min(step, count - 2)); }}>
+                <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <textarea
+            id={narrationId}
+            className="textarea"
+            value={narration}
+            disabled={locked}
+            placeholder="What the voice says while this Step plays"
+            onChange={(e) => edit((p) => setNarration(p, step, e.target.value))}
+          />
           <button type="button" className="btn small" disabled={locked || busy !== null || !demo.settings.planner}
             title={demo.settings.planner ? 'The planner writes one line from this Step\'s Actions' : 'No planner is set up: add a key or install claude'}
             onClick={() => void draft()}>

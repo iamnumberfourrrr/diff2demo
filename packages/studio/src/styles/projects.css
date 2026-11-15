@@ -1,93 +1,283 @@
-/* Projects screen. Tokens come from base.css. */
+/* Projects screen: one Project at a time, a side column for adding Projects and Auth Profiles. Tokens come from base.css. */
 
 .projects {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  gap: 24px;
-  padding: 24px 20px 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  gap: 32px;
+  padding: 0 24px 48px;
   align-items: start;
 }
-
-.projects-main,
+.projects-main {
+  min-width: 0;
+  display: grid;
+  gap: 24px;
+  align-content: start;
+}
+/* Without the tab row (loading, empty, error) the first block still clears the top bar. */
+.projects-main > :first-child:not(.project-tabs) { margin-top: 24px; }
+/* The side column rides along while the Project scrolls; it is short and always useful. */
 .projects-side {
+  position: sticky;
+  top: 0;
   min-width: 0;
   display: grid;
   gap: 16px;
   align-content: start;
+  padding-top: 24px;
 }
 
-.page-head h1 {
+/* Project tabs stay under the top bar so switching never needs a scroll back up. */
+.project-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-top: 12px;
+  background: var(--pad);
+  border-bottom: 1px solid var(--rule);
+}
+.project-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 650;
+  font-stretch: 85%;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.project-tabs a:hover { color: var(--ink); }
+.project-tabs a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--accent); }
+.project-tabs a:focus-visible { outline-offset: -2px; }
+/* With more Projects than tabs, the rest are found by name or path from a field at the end of the row. */
+.project-finder {
+  align-self: center;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--ink-3);
+}
+.project-finder:focus-within { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.project-finder-input { width: 160px; border: 0; outline: 0; background: none; font-size: 13px; color: var(--ink); }
+.project-finder-menu { min-width: 260px; max-height: min(60vh, 420px); overflow-y: auto; }
+.project-finder-item { justify-content: space-between; }
+/* The typed letters inside a match, in the accent instead of the browser's yellow highlighter. */
+.project-finder-item mark { background: var(--accent-wash); color: var(--accent-ink); border-radius: 2px; }
+.count-chip {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-stretch: 100%;
+  line-height: 18px;
+  text-align: center;
+}
+.project-tabs a[aria-current='page'] .count-chip { background: var(--accent-wash); color: var(--accent-ink); }
+
+/* ---------- one Project ---------- */
+.workspace-project {
+  min-width: 0;
+  display: grid;
+  gap: 32px;
+}
+.workspace-project > .banner { margin-bottom: 0; }
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.project-id { flex: 1 1 280px; min-width: 0; }
+.project-id h1 {
   margin: 0;
-  font-stretch: 66%;
   font-size: 40px;
   font-weight: 800;
+  font-stretch: 66%;
   letter-spacing: -0.01em;
+  line-height: 1.05;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.path {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.project-demos { display: grid; gap: 12px; }
+.project-demos > h2,
+.new-demo-head h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  font-stretch: 66%;
+  letter-spacing: 0.01em;
   color: var(--ink);
 }
 
-.page-head p {
-  margin: 4px 0 0;
-  font-size: 14px;
+/* The Demos as storyboard sheets: the shot leads, the words sit under it. */
+.demo-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
 }
-
-.project,
-.panel {
+.demo-board > li { min-width: 0; }
+.demo-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  overflow: hidden;
   background: var(--sheet);
   border: 1px solid var(--rule);
   border-radius: 4px;
-  padding: 18px 20px;
-  min-width: 0;
-}
-
-.project-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.project-head h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  font-stretch: 66%;
   color: var(--ink);
+  text-decoration: none;
+  transition: border-color 120ms, transform 200ms var(--ease);
 }
-
-.path {
-  margin: 2px 0 0;
-  font-size: 12.5px;
+.demo-sheet:hover { border-color: var(--ink-3); transform: translateY(-2px); }
+.demo-sheet:hover .demo-title { text-decoration: underline; text-underline-offset: 3px; }
+.demo-sheet:focus-visible { outline-offset: 3px; }
+/* A Demo that needs a decision wears the red ring, like a failed frame on the storyboard. */
+.demo-sheet.failed { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.demo-sheet-shot {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.demo-sheet-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.demo-sheet-blank {
+  display: grid;
+  place-items: center;
+  height: 100%;
   color: var(--ink-3);
-  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-stretch: 85%;
 }
-
-.section {
-  margin-top: 16px;
-  border-top: 1px solid var(--rule);
-  padding-top: 14px;
-}
-
-.section h3 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 650;
+.demo-sheet-body { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 12px; }
+.demo-sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.demo-sheet-head .badge { flex: none; }
+.demo-sheet-source {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
   color: var(--ink-2);
 }
+.demo-sheet-source .sha-chip { margin-right: 2px; }
+
+/* ---------- New Demo: one sheet, the source as a tab ---------- */
+.new-demo { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; min-width: 0; }
+.new-demo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 24px;
+  padding: 16px 20px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.new-demo-head h2 { padding-bottom: 8px; }
+.new-demo-head .tabs { flex-wrap: wrap; }
+.new-demo .tab { display: inline-flex; align-items: center; gap: 6px; }
+.new-demo .tab:disabled,
+.new-demo .tab[data-disabled] { color: var(--ink-3); opacity: 0.6; cursor: not-allowed; }
+.new-demo-panel { padding: 20px; }
+.new-demo-panel[hidden] { display: none; }
+.compose { display: grid; gap: 12px; min-width: 0; }
+.compose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.compose-foot > .field.grow,
+.compose-foot > .meta { flex: 1 1 260px; }
 
 /* Collapsible bodies hold their children's margins, so a closing panel shrinks all the way to its header. */
-.project-body,
 .disclosure-body {
   display: flow-root;
 }
 
+/* ---------- Settings sheet (a dialog from the right edge) ---------- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  transition: opacity 240ms var(--ease);
+}
+.sheet-backdrop[data-starting-style],
+.sheet-backdrop[data-ending-style] { opacity: 0; }
+.sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 41;
+  width: min(640px, 100vw);
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--sheet);
+  color: var(--ink);
+  border: 0;
+  border-left: 1px solid var(--rule-strong);
+  box-shadow: -12px 0 32px -12px var(--shadow);
+  transition: transform 320ms var(--ease);
+}
+.sheet[data-starting-style],
+.sheet[data-ending-style] { transform: translateX(100%); }
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.sheet-title { margin: 0 0 4px; font-size: 30px; font-weight: 800; font-stretch: 66%; line-height: 1; color: var(--ink); }
+.sheet-body { overflow-y: auto; display: grid; align-content: start; gap: 24px; padding: 20px 24px 32px; }
+.sheet-body > .banner { margin-bottom: 0; }
+.sheet-body .config { margin-top: 0; }
+.sheet-danger { display: grid; justify-items: start; gap: 8px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.sheet-danger h3 { margin: 0; font-size: 14px; font-weight: 650; color: var(--red-ink); }
+
 .config {
-  margin-top: 14px;
+  margin-top: 12px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 18px;
+  gap: 16px 20px;
 }
 
 /* Essentials span the form; everything else waits behind More settings. */
@@ -208,25 +398,24 @@
   color: var(--ink-3);
 }
 
+/* The Changes list is one bordered box, each commit a row; the picked ones wear the accent wash. */
 .changes {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
 }
-
 .change {
-  padding: 12px 0;
-  border-top: 1px solid var(--rule);
   display: grid;
-  gap: 6px;
+  gap: 4px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--rule);
 }
-
-.change:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
+.change:first-child { border-top: 0; }
+.change.selected { background: var(--accent-wash); }
 
 .change-head {
   display: flex;
@@ -256,107 +445,18 @@
   color: var(--ink-3);
 }
 
-.change-plan {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
+.change-head > .badge { flex: none; margin-left: auto; text-decoration: none; }
 
-.change-demo {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  background: var(--sheet);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-}
-
-.change-demo-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  min-width: 0;
-}
-
-.change-demo-head > .btn { margin-left: auto; }
-
-.diffstat summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--ink-2); list-style: none; }
+/* Baseline-aligned so "4 files" sits on the same line as the commit's author and age; the chevron centers itself. */
+.diffstat summary { display: inline-flex; align-items: baseline; gap: 4px; cursor: pointer; color: var(--ink-2); list-style: none; }
 .diffstat summary::-webkit-details-marker { display: none; }
-.diffstat summary .chev { transition: transform 150ms var(--ease); }
+.diffstat summary .chev { align-self: center; transition: transform 150ms var(--ease); }
 .diffstat[open] summary .chev { transform: rotate(90deg); }
 .diffstat { display: inline-block; vertical-align: baseline; }
 .diffstat summary:hover { text-decoration: underline; text-underline-offset: 3px; }
 .diffstat ul { display: grid; gap: 2px; margin-top: 6px; font-family: var(--mono); font-size: 12px; }
 .diffstat li { display: flex; gap: 8px; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 
-.filmstrip {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(96px, 1fr);
-  gap: 8px;
-  overflow-x: auto;
-}
-.filmstrip li { display: grid; gap: 4px; min-width: 0; }
-.filmstrip img,
-.filmstrip-empty {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  object-position: top;
-  background: var(--paper);
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
-}
-.filmstrip-empty { background: repeating-linear-gradient(-45deg, var(--paper-2) 0 6px, var(--sheet) 6px 12px); }
-.filmstrip-cap { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.filmstrip-num { font-size: 13px; font-weight: 800; font-stretch: 66%; font-variant-numeric: tabular-nums; }
-.filmstrip-x { color: var(--red); flex: none; }
-.filmstrip-dur { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.filmstrip li.failed img,
-.filmstrip li.failed .filmstrip-empty { outline: 2px solid var(--red); outline-offset: -2px; }
-.filmstrip li.failed .filmstrip-num { color: var(--red-ink); }
-.filmstrip-skeleton { height: 96px; }
-
-.demo-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.demo-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--rule);
-}
-
-.demo-row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.demo-link {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.demo-link:hover .demo-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.demo-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
 
 .demo-title {
   font-weight: 600;
@@ -379,6 +479,14 @@
   color: var(--red-ink);
 }
 
+.panel {
+  min-width: 0;
+  padding: 20px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
 .panel-head h2 {
   margin: 0;
   font-size: 16px;
@@ -398,7 +506,7 @@
 }
 
 .profile-form {
-  margin-top: 14px;
+  margin-top: 16px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: end;
 }
@@ -429,31 +537,18 @@
   color: var(--ink);
 }
 
-.later {
-  margin: 18px 0 0;
-  padding: 12px 0 0;
-  border: 0;
-  border-top: 1px dashed var(--rule-strong);
-  display: grid;
-  gap: 12px;
-  opacity: 0.6;
-}
-
-.later legend {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-3);
-  padding: 0;
-  margin-bottom: 4px;
-}
-
 .skeleton.tall {
   height: 160px;
 }
 
-@media (max-width: 960px) {
+/* Below this the side column would squeeze the Demo board to one sheet across, so it moves under the Project. */
+@media (max-width: 1180px) {
   .projects {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .projects-side {
+    position: static;
+    padding-top: 0;
   }
   .config,
   .config fieldset {
@@ -461,241 +556,27 @@
   }
 }
 
-/* ---------- workspace: Projects sidebar and open Demo tabs ---------- */
-.app > .workspace {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  position: relative;
-}
-.workspace-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.sidebar {
-  flex: none;
-  width: 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px;
-  overflow-y: auto;
-  background: var(--sheet);
-  border-right: 1px solid var(--rule);
-}
-.sidebar.open {
-  width: 248px;
-}
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.sidebar-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-projects {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 14px;
-}
-.sidebar-project {
-  font-weight: 650;
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.sidebar-project:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.sidebar-demos {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0 0 0 10px;
-  display: grid;
-  gap: 2px;
-}
-.sidebar-demo {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-  padding: 5px 8px;
-  border-radius: 4px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.sidebar-demo:hover {
-  background: var(--paper-2);
-}
-/* The open Demo: an accent wash and accent title, no edge bar. */
-.sidebar-demo[aria-current='page'] {
-  background: var(--accent-wash);
-}
-.sidebar-demo[aria-current='page'] .demo-title {
-  color: var(--accent-ink);
-}
-.sidebar-demo-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.badge.small {
-  padding: 0 6px;
-  font-size: 11.5px;
-  line-height: 18px;
-}
-/* Rendered: the Demo is finished, so it reads as the strongest green. */
-.badge.done {
-  color: var(--sheet);
-  border-color: var(--green);
-  background: var(--green);
-}
-.sidebar-demo .demo-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-project:focus-visible,
-.sidebar-demo:focus-visible,
-.sidebar .icon-btn:focus-visible,
-.demo-tab-link:focus-visible,
-.demo-tab-close:focus-visible,
-.project-toggle:focus-visible,
-.change-pick:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-@media (max-width: 899px) {
-  .sidebar.open {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 20;
-    box-shadow: 0 8px 24px var(--shadow);
-  }
-}
-
-.demo-tabs {
-  flex: none;
-  border-bottom: 1px solid var(--rule);
-  background: var(--paper);
-}
-.demo-tabs ul {
-  list-style: none;
-  margin: 0;
-  padding: 0 8px;
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-}
-.demo-tab {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 260px;
-  border-bottom: 3px solid transparent;
-}
-.demo-tab.active {
-  border-bottom-color: var(--accent);
-  background: var(--sheet);
-}
-.demo-tab-link {
-  min-width: 0;
-  padding: 9px 8px 7px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.demo-tab.active .demo-tab-link {
-  color: var(--ink);
-}
-.demo-tab-close {
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
-}
-
-.project-head > :nth-child(2) {
-  flex: 1 1 0;
-  min-width: 0;
-}
-.project-head .path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.project-head > .git,
-.project-head > .btn {
-  flex: none;
-}
-.project-toggle {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink-2);
-}
-.project-toggle:hover {
-  color: var(--ink);
-  background: var(--paper-2);
-}
-.project-toggle .chev {
-  transition: transform 160ms var(--ease);
-}
-.project-toggle .chev.open {
-  transform: rotate(90deg);
-}
 .git {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
-.git-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-2);
-}
-.git-select {
-  height: 28px;
-  max-width: 240px;
-  padding: 0 8px;
-  font-size: 13px;
-}
+.git-btn { max-width: 340px; gap: 6px; }
+.git-name { font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .git-sync {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--ink-2);
 }
+/* The uncommitted count reads as a note on the branch, split off by a hairline. */
+.git-dirty { padding-left: 6px; border-left: 1px solid var(--rule); font-weight: 500; color: var(--ink-3); }
+.git-menu { max-height: min(60vh, 420px); overflow-y: auto; }
+.git-current { flex: none; color: var(--accent); }
+.git-current.off { visibility: hidden; }
 .git-error {
   flex-basis: 100%;
   margin: 0;
@@ -722,16 +603,4 @@
 .change-pick[aria-pressed='true'] {
   background: var(--accent-wash);
   border-color: var(--accent);
-}
-.change.selected {
-  margin: 0 -8px;
-  padding-left: 8px;
-  padding-right: 8px;
-  background: var(--accent-wash);
-}
-.changes {
-  margin-top: 6px;
-}
-.change.selected:first-child {
-  padding-top: 8px;
 }

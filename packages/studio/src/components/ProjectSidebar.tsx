@@ -2,12 +2,19 @@ import { PanelLeft } from 'lucide-react';
 import { useProjects } from '../api/store.ts';
 import { DEMO_STATE_LABEL, stateTone } from '../lib/format.ts';
 import { useStoredFlag } from '../lib/stored.ts';
-import { demoHref } from '../router.ts';
+import { demoHref, projectHref } from '../router.ts';
 
-/** Left rail listing every Project with its Demos. Open by default on wide screens, a narrow rail otherwise. */
-export function ProjectSidebar({ activeDemoId }: { activeDemoId: string | undefined }) {
+/**
+ * Left rail listing every Project. Only the Project on screen (the one shown, or the open Demo's) lists its Demos;
+ * the rest are one row each with a Demo count, so the rail stays short however many Projects there are.
+ * Open by default on wide screens, a narrow rail otherwise.
+ */
+export function ProjectSidebar({ activeDemoId, activeProjectId }: { activeDemoId: string | undefined; activeProjectId: string | undefined }) {
   const { projects, error } = useProjects();
   const [open, setOpen] = useStoredFlag('diff2demo.sidebar.open', () => window.matchMedia('(min-width: 900px)').matches);
+  const current = activeDemoId !== undefined
+    ? projects?.find((p) => p.demos.some((d) => d.id === activeDemoId))
+    : (projects?.find((p) => p.id === activeProjectId) ?? projects?.[0]);
 
   return (
     <aside className={open ? 'sidebar open' : 'sidebar'} aria-label="Projects and Demos">
@@ -31,10 +38,15 @@ export function ProjectSidebar({ activeDemoId }: { activeDemoId: string | undefi
         <ul className="sidebar-projects">
           {projects?.map((p) => (
             <li key={p.id}>
-              <a className="sidebar-project" href="#/">
-                {p.name}
+              <a
+                className="sidebar-project"
+                href={projectHref(p.id)}
+                aria-current={p === current && activeDemoId === undefined ? 'page' : undefined}
+              >
+                <span className="sidebar-project-name">{p.name}</span>
+                <span className="count-chip">{p.demos.length}</span>
               </a>
-              {p.demos.length > 0 && (
+              {p === current && p.demos.length > 0 && (
                 <ul className="sidebar-demos">
                   {p.demos.map((d) => (
                     <li key={d.id}>

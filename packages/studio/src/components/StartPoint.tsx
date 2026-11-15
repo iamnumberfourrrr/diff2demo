@@ -5,6 +5,7 @@ import type { AuthProfileInfo, DemoDetail, Plan } from '../../shared/api.ts';
 import { api, errorText } from '../api/client.ts';
 import { putDemo } from '../api/store.ts';
 import { TextField } from './Fields.tsx';
+import { projectHref } from '../router.ts';
 
 /** Select value for "the Project's Auth Profile": a colon never appears in a profile name. */
 const PROJECT = ':project';
@@ -104,7 +105,7 @@ export function StartPoint({
       )}
 
       <p className="start-point-facts muted">
-        Browser: {demo.settings.browser.source} · Viewport {demo.viewport.width}×{demo.viewport.height} · <a href="#/">change in the Project config</a>
+        Browser: {demo.settings.browser.source} · Viewport {demo.viewport.width}×{demo.viewport.height} · <a href={projectHref(demo.projectId)}>change in the Project settings</a>
       </p>
 
       {!demo.startPointSet && (
