@@ -170,10 +170,10 @@ function DemoView({ demo }: { demo: DemoDetail }) {
         onClick={() => void run(() => api.record(demo.id, toFilm.length ? undefined : steps.map((_, i) => i)))}
       >
         <Clapperboard size={16} strokeWidth={1.75} aria-hidden="true" />
-        {toFilm.length === 0 ? 'Film every Step again' : toFilm.length === steps.length ? 'Film every Step' : `Film ${toFilm.length} ${toFilm.length === 1 ? 'Step' : 'Steps'}`}
+        <span className="btn-text">{toFilm.length === 0 ? 'Film every Step again' : toFilm.length === steps.length ? 'Film every Step' : `Film ${toFilm.length} ${toFilm.length === 1 ? 'Step' : 'Steps'}`}</span>
       </button>
       <button type="button" className="btn primary" disabled={!canRender || locked || unsaved} onClick={() => void run(() => api.render(demo.id))}>
-        <Film size={16} strokeWidth={1.75} aria-hidden="true" /> {demo.state === 'rendered' ? 'Render again' : 'Render'}
+        <Film size={16} strokeWidth={1.75} aria-hidden="true" /> <span className="btn-text">{demo.state === 'rendered' ? 'Render again' : 'Render'}</span>
       </button>
     </>
   );
@@ -181,7 +181,7 @@ function DemoView({ demo }: { demo: DemoDetail }) {
   return (
     <div className="screen">
       <TopBar active="demo" demoId={demo.id} crumb={crumb} actions={actions} />
-      <main className={paneOpen ? 'demo-work' : 'demo-work pane-closed'}>
+      <main tabIndex={-1} className={paneOpen ? 'demo-work' : 'demo-work pane-closed'}>
         <div className="demo-center">
           <header className="demo-head">
             <div className="demo-heading">

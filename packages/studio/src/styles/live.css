@@ -3,16 +3,23 @@
 .live-stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .live-stage > * { flex: none; }
 
+/* A size container: as its column narrows, Pick, Teach and Replay drop to icons (names stay for screen readers),
+   and anything still too wide wraps to a second row rather than running under the Step pane. */
 .live-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px;
   background: var(--sheet);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: 4px;
+  container-type: inline-size;
 }
-.live-address { flex: 1 1 auto; min-width: 12ch; }
+@container (max-width: 600px) {
+  .live-btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.live-address { flex: 1 1 120px; min-width: 120px; }
 .live-address .input { height: 28px; padding: 3px 8px; }
 .live-sep { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--rule); border: 0; }
 .live-toggle[data-pressed] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
@@ -65,7 +72,7 @@
 }
 .live-img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; pointer-events: none; }
 
-.live-box { position: absolute; pointer-events: none; border-radius: 2px; }
+.live-box { position: absolute; pointer-events: none; border-radius: 3px; }
 .live-box.hover { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .live-box.picked { border: 2px solid var(--red); background: color-mix(in srgb, var(--red) 8%, transparent); }
 .live-box.choose { border: 1px dashed var(--ink-3); }

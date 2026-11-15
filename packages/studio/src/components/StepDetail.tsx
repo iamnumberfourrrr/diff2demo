@@ -125,7 +125,7 @@ export function StepDetail({
       {isStep && (
         <div className="voice">
           <div className="voice-head">
-            <h3>Narration audio</h3>
+            <h4>Narration audio</h4>
             <button type="button" className="btn small" disabled={locked || unsaved || busy !== null || silent}
               onClick={() => void run('voice', async () => { await api.synthesizeVoice(demo.id, step); await refreshDemo(demo.id); })}>
               <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -146,7 +146,7 @@ export function StepDetail({
       {isStep && (
         <div className="take">
           <div className="voice-head">
-            <h3>Take</h3>
+            <h4>Take</h4>
             <div className="take-tools">
               <button type="button" className="btn small" disabled={locked || busy !== null || filmBlocked !== undefined} title={filmBlocked}
                 onClick={() => void record(step, step)}>

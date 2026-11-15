@@ -15,70 +15,19 @@
   display: grid;
   gap: 24px;
   align-content: start;
-}
-/* Without the tab row (loading, empty, error) the first block still clears the top bar. */
-.projects-main > :first-child:not(.project-tabs) { margin-top: 24px; }
-/* The side column rides along while the Project scrolls; it is short and always useful. */
-.projects-side {
-  position: sticky;
-  top: 0;
-  min-width: 0;
-  display: grid;
-  gap: 16px;
-  align-content: start;
   padding-top: 24px;
 }
-
-/* Project tabs stay under the top bar so switching never needs a scroll back up. */
-.project-tabs {
+/* The side column is one sheet that rides along while the Project scrolls: Add a Project, then Auth Profiles. */
+.projects-side {
   position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  padding-top: 12px;
-  background: var(--pad);
-  border-bottom: 1px solid var(--rule);
-}
-.project-tabs a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--ink-2);
-  font-size: 15px;
-  font-weight: 650;
-  font-stretch: 85%;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.project-tabs a:hover { color: var(--ink); }
-.project-tabs a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--accent); }
-.project-tabs a:focus-visible { outline-offset: -2px; }
-/* With more Projects than tabs, the rest are found by name or path from a field at the end of the row. */
-.project-finder {
-  align-self: center;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 4px;
+  top: 24px;
+  min-width: 0;
+  margin-top: 24px;
   background: var(--sheet);
-  color: var(--ink-3);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
 }
-.project-finder:focus-within { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
-.project-finder-input { width: 160px; border: 0; outline: 0; background: none; font-size: 13px; color: var(--ink); }
-.project-finder-menu { min-width: 260px; max-height: min(60vh, 420px); overflow-y: auto; }
-.project-finder-item { justify-content: space-between; }
-/* The typed letters inside a match, in the accent instead of the browser's yellow highlighter. */
-.project-finder-item mark { background: var(--accent-wash); color: var(--accent-ink); border-radius: 2px; }
+
 .count-chip {
   min-width: 20px;
   padding: 0 6px;
@@ -91,7 +40,7 @@
   line-height: 18px;
   text-align: center;
 }
-.project-tabs a[aria-current='page'] .count-chip { background: var(--accent-wash); color: var(--accent-ink); }
+.sidebar-project[aria-current='page'] .count-chip { background: var(--sheet); color: var(--accent-ink); }
 
 /* ---------- one Project ---------- */
 .workspace-project {
@@ -479,63 +428,49 @@
   color: var(--red-ink);
 }
 
-.panel {
-  min-width: 0;
-  padding: 20px;
-  background: var(--sheet);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-}
-
-.panel-head h2 {
+.side-section { display: grid; gap: 8px; min-width: 0; padding: 16px 20px; }
+.side-section + .side-section { border-top: 1px solid var(--rule); }
+.side-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  font-stretch: 85%;
   color: var(--ink);
 }
+.side-title h2 { margin: 0; font: inherit; }
+/* Auth Profiles wraps its parts in a Collapsible; keep the section's 8px rhythm inside it. */
+.side-stack { display: grid; gap: 8px; min-width: 0; }
+.side-section .meta { color: var(--ink-3); }
 
-.panel-head p {
-  margin: 4px 0 12px;
-  font-size: 13px;
-}
+/* Path field and its button on one line. */
+.add-form { display: flex; gap: 8px; min-width: 0; }
+.add-form .input { min-width: 0; }
 
-.add-form,
-.profile-form {
-  display: grid;
-  gap: 12px;
-}
-
-.profile-form {
-  margin-top: 16px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: end;
-}
-
-.profile-form .btn {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
+/* Each profile is one row: name, then where it signs in and when it was saved. */
 .profile-list {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 4px 0 0;
   padding: 0;
-  display: grid;
-  gap: 8px;
+  border-top: 1px solid var(--rule);
 }
-
 .profile-list li {
   display: grid;
   gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
   font-size: 13px;
-  padding-top: 8px;
-  border-top: 1px solid var(--rule);
 }
-
-.profile-name {
-  font-weight: 600;
-  color: var(--ink);
-}
+.profile-list .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name { font-weight: 600; color: var(--ink); }
+.profile-form { display: grid; gap: 12px; padding-top: 8px; }
+.profile-form .btn { justify-self: start; }
+.side-pending { display: grid; gap: 8px; justify-items: start; margin-top: 8px; padding: 12px; background: var(--blue-wash); border: 1px solid var(--blue); border-radius: 4px; font-size: 13px; }
+.side-pending p { color: var(--ink-2); overflow-wrap: anywhere; }
 
 .skeleton.tall {
   height: 160px;
@@ -548,7 +483,7 @@
   }
   .projects-side {
     position: static;
-    padding-top: 0;
+    margin-top: 0;
   }
   .config,
   .config fieldset {

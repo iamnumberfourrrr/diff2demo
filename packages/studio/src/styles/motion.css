@@ -1,12 +1,14 @@
 /*
  * Interaction motion, in the pencil language of DESIGN.md: marks are drawn (clip and stroke reveals) and decelerate
  * to rest. Each rule acknowledges an action, explains a state change, or ties the Live Page to the Plan.
- * prefers-reduced-motion collapses all of it to 1ms (base.css); state stays visible, only the movement goes.
+ * prefers-reduced-motion keeps every end state and drops the movement (base.css): one-shot animations finish at once,
+ * looping ones (spinner, shimmer) stop instead of spinning faster.
  * Reveals use `backwards` fill so no clip-path or transform lingers after drawing (it would clip focus outlines).
  */
 
 /* ---------- press and state: controls answer under the pointer ---------- */
-.btn, .icon-btn, .link-btn, .tab, .menu-item, .live-toggle, .change-pick, .sidebar-demo, .demo-tab-link, .step-trigger {
+/* Tabs (Plan/Outputs, open Demos) are left out: switching them changes state instantly, with no color fade. */
+.btn, .icon-btn, .link-btn, .menu-item, .live-toggle, .change-pick, .sidebar-demo, .step-trigger {
   transition: background-color 160ms, border-color 160ms, color 160ms, box-shadow 160ms, transform 120ms var(--ease);
 }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .change-pick:active, .live-toggle:active,
@@ -17,14 +19,13 @@
 .badge { transition: color 300ms, background-color 300ms, border-color 300ms; }
 .step-item, .change { transition: border-color 200ms, background-color 200ms; }
 
-/* ---------- moving between screens and tabs ---------- */
+/* Switching screens, Demo tabs, Plan/Outputs or Live Page/Storyboard is instant: no content slide. `arrive` is kept
+   for things that open (the sidebar's contents, the Step rail). */
 @keyframes arrive {
   from { opacity: 0; transform: translateY(10px); }
 }
-.screen > :not(.top),
-.side-body:not([hidden]) {
-  animation: arrive 320ms var(--ease) backwards;
-}
+/* A tab panel being left goes at once: the UI SDK would otherwise keep it on screen until animations inside it end. */
+[data-slot='tabs-panel'][data-ending-style] { display: none; }
 
 /* ---------- things that appear: menus, panels, banners ---------- */
 @keyframes menu-in {
@@ -71,12 +72,11 @@ details[open]::details-content {
   opacity: 1;
 }
 
-/* The Projects sidebar and the Step pane slide between open and their narrow rail. */
-.sidebar { transition: width 280ms var(--ease); overflow-x: hidden; }
-#sidebar-body { min-width: 228px; } /* text keeps its line breaks while the rail widens */
+/* The Projects sidebar and the Step pane open at once (resizing them would re-lay the whole workspace every
+   frame); what arrives in them slides in on transform and opacity instead. */
+.sidebar { overflow-x: hidden; }
 .sidebar.open #sidebar-body:not([hidden]),
 .sidebar-title { animation: arrive 280ms var(--ease) backwards; }
-.demo-work { transition: grid-template-columns 300ms var(--ease); }
 @keyframes pane-in {
   from { opacity: 0; transform: translateX(24px); }
 }
@@ -98,7 +98,7 @@ details[open]::details-content {
   from { background-color: var(--accent-wash); box-shadow: 0 0 0 2px var(--accent); }
   40% { background-color: var(--accent-wash); box-shadow: 0 0 0 2px var(--accent); }
 }
-.action { animation: write-in 420ms var(--ease) backwards, just-added 1800ms ease-out backwards; }
+.action.added { animation: write-in 420ms var(--ease) backwards, just-added 1800ms ease-out backwards; }
 
 /* ---------- the Live Page ---------- */
 /* Where the author pressed: a pencil ring opens around a dot and fades. Red while Teach records it. */

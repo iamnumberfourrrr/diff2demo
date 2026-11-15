@@ -7,6 +7,7 @@ import { putJob, useJobs } from '../api/store.ts';
 import { demoHref } from '../router.ts';
 import { isActive, JOB_STATE_LABEL } from '../lib/format.ts';
 import { usePopover } from '../lib/usePopover.ts';
+import { DemoTabs } from './DemoTabs.tsx';
 import { LivePagesIndicator } from './LivePagesIndicator.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 
@@ -21,7 +22,9 @@ export function TopBar({
   crumb?: ReactNode;
   actions?: ReactNode;
 }) {
+  // The open Demos' tabs sit right under the app nav, as the second row of the same bar.
   return (
+    <>
     <header className="top">
       <a className="brand" href="#/">
         <LogoMark />
@@ -47,6 +50,8 @@ export function TopBar({
         <ThemeToggle />
       </div>
     </header>
+    <DemoTabs activeId={active === 'demo' ? demoId : undefined} />
+    </>
   );
 }
 

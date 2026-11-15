@@ -78,7 +78,7 @@ export function LiveToolbar({
         title={blocked ?? `Click an element on the page to add an Action to ${stepLabel}`}
         onPressedChange={onPick}
       >
-        <Crosshair {...ICON} /> Pick
+        <Crosshair {...ICON} /> <span className="live-btn-text">Pick</span>
       </Toggle>
       <Toggle
         className="btn small live-toggle teach"
@@ -87,11 +87,11 @@ export function LiveToolbar({
         title={blocked ?? `What you do on the page is written into ${stepLabel}`}
         onPressedChange={onTeach}
       >
-        <GraduationCap {...ICON} /> {teaching ? `Teaching ${stepLabel}` : 'Teach'}
+        <GraduationCap {...ICON} /> <span className="live-btn-text">{teaching ? `Teaching ${stepLabel}` : 'Teach'}</span>
       </Toggle>
       {teaching && (
         <ToolbarButton className="btn small" disabled={!writing} onClick={onNextStep}>
-          <ListPlus {...ICON} /> Next Step
+          <ListPlus {...ICON} /> <span className="live-btn-text">Next Step</span>
         </ToolbarButton>
       )}
       <ToolbarButton
@@ -100,7 +100,7 @@ export function LiveToolbar({
         title={blocked ?? `Replays the start path, the Setup and every Action before ${stepLabel}`}
         onClick={onReplay}
       >
-        <Undo2 {...ICON} /> Replay to {stepLabel}
+        <Undo2 {...ICON} /> <span className="live-btn-text">Replay to {stepLabel}</span>
       </ToolbarButton>
     </Toolbar>
   );

@@ -66,7 +66,7 @@ export function StartPoint({
     <section className={demo.startPointSet ? 'start-point' : 'start-point unset'} aria-labelledby="start-point-title">
       <header className="start-point-head">
         <Flag size={16} strokeWidth={1.75} aria-hidden="true" />
-        <h3 id="start-point-title">Start Point</h3>
+        <h2 id="start-point-title">Start Point</h2>
         {!demo.startPointSet && <span className="muted">Set where the Demo begins, then Start.</span>}
       </header>
 

@@ -174,7 +174,6 @@
   background: var(--sheet);
   border: 1px solid var(--rule-strong);
   border-radius: 4px;
-  transition: left 200ms var(--ease), width 200ms var(--ease);
 }
 .view-switch-item {
   padding: 5px 14px;
@@ -249,7 +248,7 @@
 }
 .start-point.unset { border: 1.5px solid var(--accent); }
 .start-point-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.start-point-head h3 { font-size: 15px; font-weight: 800; font-stretch: 66%; letter-spacing: 0.01em; }
+.start-point-head h2 { margin: 0; font-size: 15px; font-weight: 800; font-stretch: 66%; letter-spacing: 0.01em; }
 .start-point-head .muted { font-size: 13px; }
 .start-point .btn.primary { justify-self: start; }
 .start-point-facts { font-size: 12.5px; }
@@ -282,7 +281,7 @@
   cursor: pointer;
 }
 .step-trigger .frame-status { font-size: 12.5px; }
-.step-num { font-size: 20px; font-weight: 800; font-stretch: 66%; line-height: 1; font-variant-numeric: tabular-nums; }
+.step-num { font-size: 18px; font-weight: 800; font-stretch: 66%; line-height: 1; font-variant-numeric: tabular-nums; }
 .step-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .step-line.needs { color: var(--red-ink); font-weight: 600; }
 .step-panel { padding: 4px 12px 16px; }
@@ -420,6 +419,10 @@
 .fail-x path {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
+}
+/* Marks are drawn in while filming puts them on the board; opening the Storyboard later shows them already there. */
+.frames.recording .mark-check path,
+.frames.recording .fail-x path {
   animation: draw 360ms var(--ease) both;
   animation-delay: calc(var(--i, 0) * 80ms);
 }
@@ -490,7 +493,7 @@
   padding: 0;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border: 2px solid var(--accent);
-  border-radius: 2px;
+  border-radius: 3px;
   cursor: pointer;
 }
 .fp-box:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -516,7 +519,7 @@
   border-top: 1px solid var(--rule);
 }
 .voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.voice-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.voice-head h4 { margin: 0; font-size: 14px; font-weight: 650; }
 .voice audio { width: 100%; }
 .voice p,
 .take p { margin: 0; font-size: 13px; }
@@ -618,7 +621,7 @@
 .repair-body p.narration-was { text-decoration: line-through; color: var(--red-ink); }
 .repair-body p.narration-now { color: var(--ink); }
 .diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-family: var(--mono); font-size: 12.5px; }
-.diff li { padding: 2px 6px; border-radius: 2px; overflow-wrap: anywhere; color: var(--ink-3); }
+.diff li { padding: 2px 6px; border-radius: 3px; overflow-wrap: anywhere; color: var(--ink-3); }
 .diff li.changed { color: var(--ink); }
 .diff .was { color: var(--red-ink); text-decoration: line-through; }
 .diff .now { color: var(--accent-ink); font-weight: 600; }

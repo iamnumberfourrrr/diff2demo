@@ -158,6 +158,7 @@ export function StepPane({
                   <AccordionHeader className="step-header">
                     <AccordionTrigger className="step-trigger">
                       <span className="step-num">Setup</span>
+                      <span className="sr-only">: </span>
                       <span className="step-line muted">Runs before filming, never shown</span>
                     </AccordionTrigger>
                   </AccordionHeader>
@@ -168,8 +169,10 @@ export function StepPane({
                 <AccordionItem key={i} value={String(i)} className="step-item" data-step={i}>
                   <AccordionHeader className="step-header">
                     <AccordionTrigger className="step-trigger">
-                      <span className="step-num">{String(i + 1).padStart(2, '0')}</span>
+                      <span className="step-num"><span className="sr-only">Step </span>{String(i + 1).padStart(2, '0')}</span>
+                      <span className="sr-only">: </span>
                       <span className={s.narration.trim() ? 'step-line' : 'step-line needs'}>{s.narration.trim() || 'Needs Narration'}</span>
+                      <span className="sr-only">, </span>
                       <StatusWord state={frameState(demo, i, recording)} />
                     </AccordionTrigger>
                   </AccordionHeader>

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ArrowDown, ArrowUp, Crosshair, Plus, Trash2 } from 'lucide-react';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
@@ -28,15 +29,19 @@ export interface ActionListProps {
 
 /** A Step's Actions as plain sentences; selectors and other details wait under Advanced. */
 export function ActionList({ actions, locked, selected, failed, onSelect, onChange, onPick }: ActionListProps) {
+  // Actions already there when the list appears (opening a Step, switching back to Plan) are not new; only ones
+  // added while it is open play the write-in. Removing Actions lowers the mark so a re-added one still plays.
+  const shown = useRef(actions.length);
+  if (actions.length < shown.current) shown.current = actions.length;
   return (
     <div className="actions">
-      <h3 className="actions-title">Actions</h3>
+      <h4 className="actions-title">Actions</h4>
       {actions.length === 0 && (
         <p className="muted">No Actions yet. Turn on Teach and do it once on the Live Page, or Pick an element.</p>
       )}
       <ol className="action-list" aria-label="Actions">
         {actions.map((a, j) => (
-          <li key={j} className={['action', selected === j && 'selected'].filter(Boolean).join(' ')} onFocus={() => onSelect(j)}>
+          <li key={j} className={['action', selected === j && 'selected', j >= shown.current && 'added'].filter(Boolean).join(' ')} onFocus={() => onSelect(j)}>
             <header className="action-head">
               <span className="action-num">{j + 1}</span>
               <span className="action-words">{describeAction(a)}</span>

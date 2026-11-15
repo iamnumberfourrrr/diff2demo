@@ -24,7 +24,7 @@ export function FrameGrid({
   const hasSetup = setupActions.length > 0;
   const offset = hasSetup ? 1 : 0;
   return (
-    <ol className="frames" aria-label="Storyboard">
+    <ol className={recording ? 'frames recording' : 'frames'} aria-label="Storyboard">
       {hasSetup && (
         <li>
           <button
@@ -34,6 +34,7 @@ export function FrameGrid({
               .filter(Boolean)
               .join(' ')}
             aria-pressed={selected === -1}
+            aria-label={`Setup${setupState !== 'idle' ? `, ${FRAME_LABEL[setupState][0]}` : ''}: ${setupActions.length === 1 ? '1 Action' : `${setupActions.length} Actions`}, not filmed`}
             onClick={() => onSelect(-1)}
           >
             <SheetMarks state={setupState} repairReady={repairStep === -1} />
@@ -65,7 +66,15 @@ export function FrameGrid({
           .join(' ');
         return (
           <li key={i}>
-            <button type="button" data-step={i} className={cls} aria-pressed={selected === i} onClick={() => onSelect(i)}>
+            {/* A short name ("Step 3, Filmed, 4.2 s: …") instead of every visible word run together. */}
+            <button
+              type="button"
+              data-step={i}
+              className={cls}
+              aria-pressed={selected === i}
+              aria-label={`Step ${i + 1}, ${FRAME_LABEL[state][0]}${duration !== undefined ? `, ${seconds(duration)}` : ''}: ${step.narration || 'No Narration'}`}
+              onClick={() => onSelect(i)}
+            >
               <SheetMarks state={state} repairReady={repairStep === i} />
               <span className="frame-head">
                 <span className="frame-num">{String(i + 1).padStart(2, '0')}</span>
@@ -74,7 +83,7 @@ export function FrameGrid({
               </span>
               <span className="frame-body">
                 <span className="frame-shot">
-                  {shot ? <img src={shot} alt="" /> : <span className="frame-empty">Not filmed yet</span>}
+                  {shot ? <img src={shot} alt="" loading="lazy" decoding="async" /> : <span className="frame-empty">Not filmed yet</span>}
                   <ShotMarks state={state} repaired={wasRepaired(demo.run, i)} index={offset + i} />
                 </span>
                 <span className="frame-narr">{step.narration || 'No Narration'}</span>

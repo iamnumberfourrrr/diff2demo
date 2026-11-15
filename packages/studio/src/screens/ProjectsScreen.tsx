@@ -5,7 +5,6 @@ import { api, errorText, failureOf, type Failure } from '../api/client.ts';
 import { loadProjects, putProject, useProjects } from '../api/store.ts';
 import { AuthProfiles } from '../components/AuthProfiles.tsx';
 import { ProjectWorkspace } from '../components/ProjectWorkspace.tsx';
-import { ProjectTabs } from '../components/ProjectTabs.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { projectHref } from '../router.ts';
 
@@ -25,8 +24,7 @@ export function ProjectsScreen({ projectId }: { projectId: string | undefined })
     <div className="screen">
       <TopBar active="projects" />
       <div className="projects">
-        <main className="projects-main">
-          {projects !== null && projects.length > 0 && <ProjectTabs projects={projects} current={project} />}
+        <main tabIndex={-1} className="projects-main">
           {error && (
             <div className="empty error" role="alert">
               <span>Could not load projects: {error.message}</span>
@@ -81,21 +79,19 @@ function AddProject() {
   }
 
   return (
-    <section className="panel" aria-labelledby="add-title">
-      <header className="panel-head">
-        <h2 id="add-title">Add a Project</h2>
-        <p className="muted">The absolute path to a repository on this machine.</p>
-      </header>
+    <section className="side-section" aria-labelledby="add-title">
+      <h2 id="add-title" className="side-title">Add a Project</h2>
       <form className="add-form" onSubmit={add}>
-        <label className="field">
+        <label className="field grow">
           <span className="sr-only">Repository path</span>
           <input className="input mono" value={path} placeholder="/Users/you/code/my-app" onChange={(e) => setPath(e.target.value)} required />
         </label>
         <button type="submit" className="btn" disabled={adding || path.trim() === ''}>
           <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
-          {adding ? 'Adding…' : 'Add Project'}
+          {adding ? 'Adding…' : <>Add<span className="sr-only"> Project</span></>}
         </button>
       </form>
+      <p className="muted meta">The absolute path to a repository on this machine.</p>
       {failure && (
         <div className="empty error" role="alert">
           {failure.message}

@@ -70,6 +70,7 @@ rounded:
   xs: "3px"
   sm: "4px"
   md: "6px"
+  pill: "9px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -210,7 +211,7 @@ The same board at night: pad #0d1014, sheets lifted to #161a20, Paper #1b2027 an
 
 Desktop-only, built for 1440 and down to about 1100. The screen is a fixed-height column: a 56px top bar, then the screen body that scrolls inside its own panes. The Demo workspace is a two-column grid: frame grid left (fluid), inspector right at `clamp(340px, 34vw, 520px)`, 24px gap and a hairline divider. Frames sit in three columns 16px apart and drop to two at 1180px and below.
 
-Spacing runs on a 4px scale: 4, 8, 12, 16, 20, 24 (2px and 6px only inside a control or a title-plus-meta pair). Page gutters and the top bar's side padding are 24px; sheets pad 20px (project, panel), 16px (Start Point, inspector panels) and 12px (frames, Steps, Actions); sheets stack 16px apart. Inside a sheet the rhythm is tight-then-generous: 8px from a heading to its content and between a field and its button, 20px between groups, with each rule-separated group opening 20px above its rule and 16 to 20px below it, so headings sit closer to what they label than to what came before. Small tools share a row with the label they belong to rather than taking a row of their own (the Step's move and remove buttons sit on the Narration label's row). The top bar is a size container: below 1000px of its own width the Change crumb goes, below 900px the Live Pages and Jobs labels collapse to icon and count. The failure banner sits between the top bar and the grid, and the Repair proposal leads the inspector.
+Spacing runs on a 4px scale: 4, 8, 12, 16, 20, 24 (2px and 6px only inside a control or a title-plus-meta pair). Page gutters and the top bar's side padding are 24px; sheets pad 20px (project, panel), 16px (Start Point, inspector panels) and 12px (frames, Steps, Actions); sheets stack 16px apart. Inside a sheet the rhythm is tight-then-generous: 8px from a heading to its content and between a field and its button, 20px between groups, with each rule-separated group opening 20px above its rule and 16 to 20px below it, so headings sit closer to what they label than to what came before. Small tools share a row with the label they belong to rather than taking a row of their own (the Step's move and remove buttons sit on the Narration label's row). Rows that grow sideways are size containers and shed words by their own width, never by viewport: the top bar drops the Change crumb below 1000px, then the Film, Render, Live Pages and Jobs labels below 900px; the Live Page toolbar drops the Pick, Teach, Next Step and Replay labels below 600px and wraps rather than running under the Step pane. Collapsed labels stay as screen-reader text. The failure banner sits between the top bar and the grid, and the Repair proposal leads the inspector. A "Skip to content" button is the first tab stop and focuses the screen's `<main>`.
 
 Known limit: mobile (390px) is not a product target; the top bar overflows there and a 760px query only adjusts the Demo screen.
 
@@ -261,9 +262,9 @@ Sheet-colored 56px top bar, hairline-strong bottom border. Logo at left (the mar
 Grid of icon, text, action. Failure is Red Wash with 1.5px Red Pencil border; ok is green; running is blue; quiet is Paper with Strong Rule.
 
 ### Projects screen
-One Project at a time (`#/project/<id>`, else the first). A sticky tab row of Project names with Demo counts sits under the top bar; the sidebar's Project links go to the same place. The Project opens with its name at 40px condensed and its path in mono, the git button and Settings at the right. If the config is missing or unreadable, a failure banner comes next with "Open settings". Then **Demos**: a board of sheets (`auto-fill`, 220px minimum), each with the first Guide shot at 16:9 on top and, below it, the title, state badge, where it came from (SHA chip, `uncommitted`, or `Brief`) and Steps · age. Demos that need a decision come first and wear the red ring; work in flight comes next. Then **New Demo**: one sheet whose tabs pick the source (From commits, From a Brief, Blank, and Pull request off until M3). The Changes list is a bordered, scrolling box with picked rows in Accent Wash, and the primary button sits at the foot. Settings (config and Remove) opens as a 640px sheet from the right edge over a dimmed page. The side column (Add a Project, Auth Profiles) sticks while the Project scrolls and moves under it below 1180px.
+One Project at a time (`#/project/<id>`, else the first), picked from the sidebar. The Project opens with its name at 40px condensed and its path in mono, the git button and Settings at the right. If the config is missing or unreadable, a failure banner comes next with "Open settings". Then **Demos**: a board of sheets (`auto-fill`, 220px minimum), each with the first Guide shot at 16:9 on top and, below it, the title, state badge, where it came from (SHA chip, `uncommitted`, or `Brief`) and Steps · age. Demos that need a decision come first and wear the red ring; work in flight comes next. Then **New Demo**: one sheet whose tabs pick the source (From commits, From a Brief, Blank, and Pull request off until M3). The Changes list is a bordered, scrolling box with picked rows in Accent Wash, and the primary button sits at the foot. Settings (config and Remove) opens as a 640px sheet from the right edge over a dimmed page. The side column is one sheet split by a rule: **Add a Project** (path field and Add button on one line, a one-line hint below), then **Auth Profiles** (one row per profile: name, then origins · saved age with the exact time on hover; the sign-in form folds behind "New" unless there are none yet). It sticks while the Project scrolls and moves under it below 1180px.
 
-**Many Projects.** The tab row holds at most five: the open Project plus the most recently worked on (newest Demo), kept in list order so tabs never jump. With more, a search field at the end of the row ("All N projects") finds any Project by name or path; Enter takes the first match and the field empties after the jump. The sidebar lists every Project as one row with its Demo count and expands only the Project on screen (the one shown, or the open Demo's), so it grows by one row per Project, not by every Demo.
+**Many Projects.** The sidebar is the only Project switcher. It lists every Project as one row with its Demo count and expands only the Project on screen (the one shown, or the open Demo's), so it grows by one row per Project, not by every Demo.
 
 ## Do's and Don'ts
 
@@ -274,7 +275,7 @@ One Project at a time (`#/project/<id>`, else the first). A sticky tab row of Pr
 - **Do** draw marks as square-capped 2.5px vector strokes and animate them in with a draw or clip reveal.
 - **Do** use a 2px Accent focus outline on every interactive element.
 - **Do** define every new color as a `light-dark()` token in `base.css`; never a raw hex or `#fff` in a component rule.
-- **Do** honor `prefers-reduced-motion`; animations collapse to 1ms.
+- **Do** honor `prefers-reduced-motion`: every animation and transition finishes at once and loops play a single pass, so end states stay and nothing spins. Sidebar and Step pane open instantly (no width animation); their content arrives on transform and opacity.
 - **Do** use tabular numerals and the width axis for numerals and labels.
 
 ### Don't:
