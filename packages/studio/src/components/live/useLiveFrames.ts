@@ -23,6 +23,19 @@ export function useLiveFrames(url: string | null): string | null {
     if (!url) return;
     const ctl = new AbortController();
     const urls: string[] = [];
+    /** Newest frame not yet shown. Frames that arrive faster than the display refreshes are dropped unseen. */
+    let pending: Uint8Array | null = null;
+    let raf: number | undefined;
+    const show = () => {
+      raf = undefined;
+      if (!pending) return;
+      const next = URL.createObjectURL(new Blob([pending], { type: 'image/jpeg' }));
+      pending = null;
+      urls.push(next);
+      // Keep the frame on screen and the one before it (the <img> may still be swapping); free older ones.
+      while (urls.length > 2) URL.revokeObjectURL(urls.shift()!);
+      setSrc(next);
+    };
     void (async () => {
       const res = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
       if (!res.ok || !res.body) return;
@@ -46,17 +59,15 @@ export function useLiveFrames(url: string | null): string | null {
             continue;
           }
           if (buf.length < start + length) break;
-          const next = URL.createObjectURL(new Blob([buf.slice(start, start + length)], { type: 'image/jpeg' }));
+          pending = buf.slice(start, start + length);
           buf = buf.subarray(start + length);
-          urls.push(next);
-          // Keep the frame on screen and the one before it (the <img> may still be swapping); free older ones.
-          while (urls.length > 2) URL.revokeObjectURL(urls.shift()!);
-          setSrc(next);
+          raf ??= requestAnimationFrame(show);
         }
       }
     })().catch(() => {});
     return () => {
       ctl.abort();
+      if (raf !== undefined) cancelAnimationFrame(raf);
       for (const u of urls) URL.revokeObjectURL(u);
       setSrc(null);
     };

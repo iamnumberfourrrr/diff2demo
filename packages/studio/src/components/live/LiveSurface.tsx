@@ -72,7 +72,9 @@ export function LiveSurface({
       if (!interactive || picking) return;
       e.preventDefault();
       const p = at(e.clientX, e.clientY);
-      onInput({ type: 'wheel', ...p, dx: e.deltaX, dy: e.deltaY });
+      // Firefox and some mice report lines or pages, not pixels.
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewport.height : 1;
+      onInput({ type: 'wheel', ...p, dx: e.deltaX * unit, dy: e.deltaY * unit });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);

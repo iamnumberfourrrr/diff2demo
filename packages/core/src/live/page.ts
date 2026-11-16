@@ -142,7 +142,7 @@ class Live implements LivePage {
     }
     const scale = Math.min(this.session.dpr, MAX_FRAME_SCALE);
     await this.cdp.send('Page.startScreencast', {
-      format: 'jpeg', quality: 70,
+      format: 'jpeg', quality: 70, everyNthFrame: 1,
       maxWidth: Math.round(this.viewport.width * scale), maxHeight: Math.round(this.viewport.height * scale),
     });
   }

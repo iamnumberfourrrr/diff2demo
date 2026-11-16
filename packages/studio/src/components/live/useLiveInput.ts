@@ -4,8 +4,20 @@ import { api } from '../../api/client.ts';
 
 /**
  * Sends the author's input to the Live Page in order: events gathered during one animation frame go in one request,
- * and the next request waits for the previous answer. Pointer moves in a batch collapse to the latest one.
+ * and the next request waits for the previous answer. Pointer moves in a batch collapse to the latest one, and
+ * consecutive wheel turns add up into one, so a fast scroll is one smooth step rather than a backlog of small ones.
  */
+export function coalesce(events: LiveInput[]): LiveInput[] {
+  const out: LiveInput[] = [];
+  for (const e of events) {
+    const prev = out[out.length - 1];
+    if (e.type === 'move' && prev?.type === 'move') out[out.length - 1] = e;
+    else if (e.type === 'wheel' && prev?.type === 'wheel') out[out.length - 1] = { ...e, dx: prev.dx + e.dx, dy: prev.dy + e.dy };
+    else out.push(e);
+  }
+  return out;
+}
+
 export function useLiveInput(did: string, onResult: (r: LiveResult) => void, onError: (e: unknown) => void) {
   const queue = useRef<LiveInput[]>([]);
   const busy = useRef(false);
@@ -17,7 +29,7 @@ export function useLiveInput(did: string, onResult: (r: LiveResult) => void, onE
     frame.current = undefined;
     if (busy.current || !queue.current.length) return;
     busy.current = true;
-    const batch = queue.current.splice(0).filter((e, i, all) => e.type !== 'move' || all[i + 1]?.type !== 'move');
+    const batch = coalesce(queue.current.splice(0));
     try {
       handlers.current.onResult(await api.liveInput(did, batch));
     } catch (e) {
