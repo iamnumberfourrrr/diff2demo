@@ -16,3 +16,7 @@ d2d-cdp = { path = "../d2d-cdp" }
 d2d-kokoro = { path = "../d2d-kokoro" }
 d2d-media = { path = "../d2d-media" }
 d2d-setup = { path = "../d2d-setup" }
+d2d-run = { path = "../d2d-run" }
+d2d-studio = { path = "../d2d-studio" }
+d2d-live = { path = "../d2d-live" }
+d2d-api = { path = "../d2d-api" }

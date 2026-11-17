@@ -2,6 +2,7 @@
 
 mod args;
 mod doctor;
+mod engine;
 mod setup;
 
 use std::io::{BufRead, Write};
@@ -29,7 +30,7 @@ fn run() -> Result<u8> {
     let parsed = args::parse(std::env::args().skip(1).collect())?;
     let f = &parsed.flags;
     let repo = std::path::absolute(f.repo.as_deref().unwrap_or("."))?;
-    let (command, _rest) = match parsed.positionals.split_first() {
+    let (command, rest) = match parsed.positionals.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => ("render", &[][..]),
     };
@@ -45,6 +46,9 @@ fn run() -> Result<u8> {
         "init" => init(&repo, f).map(|()| 0),
         "doctor" => doctor(&repo, f),
         "setup" => setup_cmd(&repo, f).map(|()| 0),
+        "studio" => studio(rest, &repo, f).map(|()| 0),
+        "render" | "plan" => render(command == "plan", &repo, f),
+        "auth" if rest.first().map(String::as_str) == Some("login") && rest.len() > 1 => auth_login(&rest[1], &repo, f).map(|()| 0),
         _ => {
             eprint!("{}", args::HELP);
             Ok(2)
@@ -139,5 +143,124 @@ fn setup_cmd(repo: &Path, f: &args::Flags) -> Result<()> {
     setup::run(cfg.as_ref(), only, f.yes, &stderr_log())
 }
 
-#[allow(dead_code)]
-fn _unused(_: PathBuf) {}
+fn println_log() -> d2d_types::Log {
+    std::sync::Arc::new(|l| println!("{l}"))
+}
+
+fn render(plan_only: bool, repo: &Path, f: &args::Flags) -> Result<u8> {
+    let retake = f.retake.as_deref().map(args::parse_retake).transpose()?.unwrap_or_default();
+    let sources: Vec<&str> = [
+        f.plan.is_some().then_some("--plan"),
+        f.range.is_some().then_some("--range"),
+        f.uncommitted.then_some("--uncommitted"),
+        f.brief.is_some().then_some("--brief"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if sources.len() > 1 {
+        return Err(Error(format!("Use one of {}: each says what to plan from", sources.join(", "))));
+    }
+    if f.brief.as_deref().is_some_and(|b| b.trim().is_empty()) {
+        return Err(Error::new("--brief needs what the Demo should show"));
+    }
+    let config = args::settings(f, load(repo)?, repo)?;
+    let log = println_log();
+    let r = d2d_run::produce::produce(&d2d_run::produce::ProduceOptions {
+        repo: repo.to_path_buf(),
+        config,
+        out: std::path::absolute(f.out.as_deref().unwrap_or("demo.mp4"))?,
+        plan_file: f.plan.as_ref().map(PathBuf::from),
+        range: f.range.clone(),
+        uncommitted: f.uncommitted,
+        brief: f.brief.as_ref().map(|b| b.trim().to_string()),
+        hint: f.hint.clone(),
+        stop_after_plan: plan_only,
+        retake,
+        log: log.clone(),
+        cancel: d2d_types::Cancel::new(),
+    });
+    let r = match r {
+        Ok(r) => r,
+        Err(d2d_run::produce::ProduceError::RecordingFailed(m)) => {
+            eprintln!("✗ {m}");
+            return Ok(3);
+        }
+        Err(d2d_run::produce::ProduceError::Other(e)) => return Err(e),
+    };
+    println!("✓ Plan     {}", display_path(&r.plan_file));
+    if let Some(rf) = &r.report_file {
+        println!("✓ Report   {}", display_path(rf));
+    }
+    for o in &r.outputs {
+        let name = o.to_string_lossy();
+        let label = if name.ends_with(".mp4") { "Demo    " } else if name.ends_with(".srt") { "Captions" } else if name.ends_with(".gif") { "Preview " } else { "Guide   " };
+        println!("✓ {label} {}", display_path(o));
+    }
+    Ok(0)
+}
+
+fn auth_login(name: &str, repo: &Path, f: &args::Flags) -> Result<()> {
+    let url = match &f.url {
+        Some(u) => u.clone(),
+        None => load(repo)?.map(|c| c.url).ok_or_else(|| Error::new("auth login needs --url (or a config with \"url\")"))?,
+    };
+    let win = d2d_cdp::auth::open_login(name, &url)?;
+    println!("Sign in to {url} in the browser window, then press Enter here (or close the window).");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = std::io::stdin().lock().read_line(&mut line);
+        let _ = tx.send(());
+    });
+    while rx.try_recv().is_err() && !win.is_closed() {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let file = win.save()?;
+    println!("✓ Auth Profile \"{name}\" saved to {}", file.display());
+    Ok(())
+}
+
+static STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+unsafe extern "C" {
+    fn signal(signum: i32, handler: usize) -> usize;
+}
+
+extern "C" fn on_signal(_: i32) {
+    // An atomic store is async-signal-safe; the main thread does the real shutdown.
+    STOP.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn studio(paths: &[String], repo: &Path, f: &args::Flags) -> Result<()> {
+    let here: Vec<String> = if config_path(repo).exists() || repo.join(".git").exists() { vec![repo.display().to_string()] } else { vec![] };
+    let port = match f.port.as_deref() {
+        None => 4545,
+        Some(p) => p.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| Error(format!("--port must be a port number, not \"{p}\"")))?,
+    };
+    let log = println_log();
+    let handle = d2d_studio::start_studio(d2d_studio::StudioOptions {
+        port,
+        repos: if paths.is_empty() { here } else { paths.to_vec() },
+        log: log.clone(),
+        engine: std::sync::Arc::new(engine::RealEngine),
+    })?;
+    println!("✓ Studio at {}  (Ctrl-C to stop)", handle.url);
+    if !f.no_open {
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        if std::process::Command::new(opener).arg(&handle.url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().is_err() {
+            println!("  (could not run {opener}; open the URL yourself)");
+        }
+    }
+    // SIGINT = 2, SIGTERM = 15.
+    unsafe {
+        signal(2, on_signal as extern "C" fn(i32) as usize);
+        signal(15, on_signal as extern "C" fn(i32) as usize);
+    }
+    while !STOP.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    println!("Stopping the Studio …");
+    handle.close();
+    Ok(())
+}

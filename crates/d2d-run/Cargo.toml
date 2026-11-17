@@ -1,0 +1,13 @@
+[package]
+name = "d2d-run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+d2d-types.workspace = true
+d2d-media = { path = "../d2d-media" }
+d2d-ai = { path = "../d2d-ai" }
+d2d-cdp = { path = "../d2d-cdp" }
+serde.workspace = true
+serde_json.workspace = true

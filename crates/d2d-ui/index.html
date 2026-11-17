@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>diff2demo Studio</title>
+  <!-- Apply a pinned theme before first paint so a reload never flashes the other one (support/theme.rs owns the key). -->
+  <script>
+    try { var t = localStorage.getItem('d2d.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="preload" href="/app.wasm" as="fetch" type="application/wasm" crossorigin>
+  <link rel="preload" href="/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">import init from '/app.js'; init({ module_or_path: '/app.wasm' });</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+[package]
+name = "d2d-live"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Live Page (ADR 0009): the Target App in the engine's browser, streamed as JPEG frames and driven by hand; Pick and Teach."
+
+[dependencies]
+d2d-types.workspace = true
+d2d-api = { path = "../d2d-api" }
+d2d-cdp = { path = "../d2d-cdp" }
+d2d-studio = { path = "../d2d-studio" }
+serde_json.workspace = true

@@ -59,6 +59,15 @@ const ENGINE: &str = r##"(() => {
     if (t === 'SECTION') return nameOf(el, 'region') ? 'region' : null;
     return TAG_ROLE[t] || null;
   };
+  // Playwright prints a text field's value, and a combobox's selected option, after its name: `textbox "Search": eggs`.
+  // Returns null for elements that carry no value (so their children are walked as usual). Password values stay out.
+  const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+  const fieldValue = (el, role) => {
+    if (!FIELDS.has(el.tagName)) return null;
+    if (el.tagName === 'SELECT') return role === 'combobox' ? norm(el.selectedOptions[0]?.textContent) : null;
+    if (role !== 'textbox' || (el.tagName === 'INPUT' && el.type === 'password')) return null;
+    return norm(el.value);
+  };
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -227,9 +236,11 @@ const ENGINE: &str = r##"(() => {
         const role = roleOf(child);
         if (!role || NO_ROLE.has(role)) { walk(child, depth); continue; }
         const name = nameOf(child, role);
-        out.push('  '.repeat(depth) + '- ' + role + (name ? ' "' + name.replace(/"/g, '\\"') + '"' : ''));
+        const value = fieldValue(child, role);
+        out.push('  '.repeat(depth) + '- ' + role + (name ? ' "' + name.replace(/"/g, '\\"') + '"' : '') + (value ? ': ' + value : ''));
         if (role === 'link' && child.getAttribute('href')) out.push('  '.repeat(depth + 1) + '- /url: ' + child.getAttribute('href'));
-        if (!CONTENT.has(role)) walk(child, depth + 1);
+        // A field's children (a textarea's default text, a combobox's options) are its value, not outline nodes.
+        if (!CONTENT.has(role) && value === null) walk(child, depth + 1);
       }
     };
     if (document.body) walk(document.body, 0);

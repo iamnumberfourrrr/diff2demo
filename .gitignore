@@ -6,3 +6,4 @@ packages/studio/.impeccable/review/
 .env
 .env.*
 target/
+crates/d2d-ui/dist/

@@ -1,0 +1,541 @@
+/* Projects screen: one Project at a time, a side column for adding Projects and Auth Profiles. Tokens come from base.css. */
+
+.projects {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  gap: 32px;
+  padding: 0 24px 48px;
+  align-items: start;
+}
+.projects-main {
+  min-width: 0;
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  padding-top: 24px;
+}
+/* The side column is one sheet that rides along while the Project scrolls: Add a Project, then Auth Profiles. */
+.projects-side {
+  position: sticky;
+  top: 24px;
+  min-width: 0;
+  margin-top: 24px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
+.count-chip {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-stretch: 100%;
+  line-height: 18px;
+  text-align: center;
+}
+.sidebar-project[aria-current='page'] .count-chip { background: var(--sheet); color: var(--accent-ink); }
+
+/* ---------- one Project ---------- */
+.workspace-project {
+  min-width: 0;
+  display: grid;
+  gap: 32px;
+}
+.workspace-project > .banner { margin-bottom: 0; }
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.project-id { flex: 1 1 280px; min-width: 0; }
+.project-id h1 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 800;
+  font-stretch: 66%;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.path {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.project-demos { display: grid; gap: 12px; }
+.project-demos > h2,
+.new-demo-head h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 800;
+  font-stretch: 66%;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+/* The Demos as storyboard sheets: the shot leads, the words sit under it. */
+.demo-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.demo-board > li { min-width: 0; }
+.demo-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  overflow: hidden;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 120ms, transform 200ms var(--ease);
+}
+.demo-sheet:hover { border-color: var(--ink-3); transform: translateY(-2px); }
+.demo-sheet:hover .demo-title { text-decoration: underline; text-underline-offset: 3px; }
+.demo-sheet:focus-visible { outline-offset: 3px; }
+/* A Demo that needs a decision wears the red ring, like a failed frame on the storyboard. */
+.demo-sheet.failed { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.demo-sheet-shot {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.demo-sheet-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.demo-sheet-blank {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-stretch: 85%;
+}
+.demo-sheet-body { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 12px; }
+.demo-sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.demo-sheet-head .badge { flex: none; }
+.demo-sheet-source {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.demo-sheet-source .sha-chip { margin-right: 2px; }
+
+/* ---------- New Demo: one sheet, the source as a tab ---------- */
+.new-demo { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; min-width: 0; }
+.new-demo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 24px;
+  padding: 16px 20px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.new-demo-head h2 { padding-bottom: 8px; }
+.new-demo-head .tabs { flex-wrap: wrap; }
+.new-demo .tab { display: inline-flex; align-items: center; gap: 6px; }
+.new-demo .tab:disabled,
+.new-demo .tab[data-disabled] { color: var(--ink-3); opacity: 0.6; cursor: not-allowed; }
+.new-demo-panel { padding: 20px; }
+.new-demo-panel[hidden] { display: none; }
+.compose { display: grid; gap: 12px; min-width: 0; }
+.compose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.compose-foot > .field.grow,
+.compose-foot > .meta { flex: 1 1 260px; }
+
+/* Collapsible bodies hold their children's margins, so a closing panel shrinks all the way to its header. */
+.disclosure-body {
+  display: flow-root;
+}
+
+/* ---------- Settings sheet (a dialog from the right edge) ---------- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  transition: opacity 240ms var(--ease);
+}
+.sheet-backdrop[data-starting-style],
+.sheet-backdrop[data-ending-style] { opacity: 0; }
+.sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 41;
+  width: min(640px, 100vw);
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--sheet);
+  color: var(--ink);
+  border: 0;
+  border-left: 1px solid var(--rule-strong);
+  box-shadow: -12px 0 32px -12px var(--shadow);
+  transition: transform 320ms var(--ease);
+}
+.sheet[data-starting-style],
+.sheet[data-ending-style] { transform: translateX(100%); }
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.sheet-title { margin: 0 0 4px; font-size: 30px; font-weight: 800; font-stretch: 66%; line-height: 1; color: var(--ink); }
+.sheet-body { overflow-y: auto; display: grid; align-content: start; gap: 24px; padding: 20px 24px 32px; }
+.sheet-body > .banner { margin-bottom: 0; }
+.sheet-body .config { margin-top: 0; }
+.sheet-danger { display: grid; justify-items: start; gap: 8px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.sheet-danger h3 { margin: 0; font-size: 14px; font-weight: 650; color: var(--red-ink); }
+
+.config {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+/* Essentials span the form; everything else waits behind More settings. */
+.config > fieldset:first-child,
+.config-more {
+  grid-column: 1 / -1;
+}
+.config-more .disclosure-body > .config {
+  margin-top: 8px;
+}
+
+/* A Collapsible's header button: looks like the section heading it replaces. */
+.disclosure-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.disclosure-trigger.small {
+  font-size: 13px;
+  font-weight: 650;
+  padding: 6px 0;
+}
+.disclosure-trigger:hover { color: var(--ink); }
+.disclosure-trigger svg { flex: none; transition: transform 180ms var(--ease); }
+.disclosure-trigger[aria-expanded='true'] svg { transform: rotate(90deg); }
+.disclosure-trigger .muted { font-weight: 400; margin-left: auto; }
+.disclosure-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.config fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+
+.config legend {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.field > span {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.field.wide,
+.config fieldset > .wide {
+  grid-column: 1 / -1;
+}
+
+.field.grow {
+  flex: 1 1 auto;
+}
+
+.field.pair > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field.pair > div > span {
+  color: var(--ink-3);
+}
+
+.input.narrow {
+  width: 96px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.config-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.config-status {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* The Changes list is one bordered box, each commit a row; the picked ones wear the accent wash. */
+.changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.change {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--rule);
+}
+.change:first-child { border-top: 0; }
+.change.selected { background: var(--accent-wash); }
+
+.change-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.subject {
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.add {
+  color: var(--ink-2);
+}
+
+.del {
+  color: var(--ink-3);
+}
+
+.change-head > .badge { flex: none; margin-left: auto; text-decoration: none; }
+
+/* Baseline-aligned so "4 files" sits on the same line as the commit's author and age; the chevron centers itself. */
+.diffstat summary { display: inline-flex; align-items: baseline; gap: 4px; cursor: pointer; color: var(--ink-2); list-style: none; }
+.diffstat summary::-webkit-details-marker { display: none; }
+.diffstat summary .chev { align-self: center; transition: transform 150ms var(--ease); }
+.diffstat[open] summary .chev { transform: rotate(90deg); }
+.diffstat { display: inline-block; vertical-align: baseline; }
+.diffstat summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.diffstat ul { display: grid; gap: 2px; margin-top: 6px; font-family: var(--mono); font-size: 12px; }
+.diffstat li { display: flex; gap: 8px; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+
+
+.demo-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+  max-width: 420px;
+}
+
+.error-text {
+  color: var(--red-ink);
+}
+
+.side-section { display: grid; gap: 8px; min-width: 0; padding: 16px 20px; }
+.side-section + .side-section { border-top: 1px solid var(--rule); }
+.side-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  font-stretch: 85%;
+  color: var(--ink);
+}
+.side-title h2 { margin: 0; font: inherit; }
+/* Auth Profiles wraps its parts in a Collapsible; keep the section's 8px rhythm inside it. */
+.side-stack { display: grid; gap: 8px; min-width: 0; }
+.side-section .meta { color: var(--ink-3); }
+
+/* Path field and its button on one line. */
+.add-form { display: flex; gap: 8px; min-width: 0; }
+.add-form .input { min-width: 0; }
+
+/* Each profile is one row: name, then where it signs in and when it was saved. */
+.profile-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.profile-list li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.profile-list .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-name { font-weight: 600; color: var(--ink); }
+.profile-form { display: grid; gap: 12px; padding-top: 8px; }
+.profile-form .btn { justify-self: start; }
+.side-pending { display: grid; gap: 8px; justify-items: start; margin-top: 8px; padding: 12px; background: var(--blue-wash); border: 1px solid var(--blue); border-radius: 4px; font-size: 13px; }
+.side-pending p { color: var(--ink-2); overflow-wrap: anywhere; }
+
+.skeleton.tall {
+  height: 160px;
+}
+
+/* Below this the side column would squeeze the Demo board to one sheet across, so it moves under the Project. */
+@media (max-width: 1180px) {
+  .projects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .projects-side {
+    position: static;
+    margin-top: 0;
+  }
+  .config,
+  .config fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.git {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.git-btn { max-width: 340px; gap: 6px; }
+.git-name { font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.git-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+/* The uncommitted count reads as a note on the branch, split off by a hairline. */
+.git-dirty { padding-left: 6px; border-left: 1px solid var(--rule); font-weight: 500; color: var(--ink-3); }
+.git-menu { max-height: min(60vh, 420px); overflow-y: auto; }
+.git-current { flex: none; color: var(--accent); }
+.git-current.off { visibility: hidden; }
+.git-error {
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 12.5px;
+  color: var(--red-ink);
+}
+.change-pick {
+  flex: none;
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--accent-ink);
+}
+.change-pick:hover {
+  border-color: var(--ink-2);
+}
+.change-pick[aria-pressed='true'] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
