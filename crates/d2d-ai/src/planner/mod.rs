@@ -35,6 +35,16 @@ pub trait Planner: Send + Sync {
     fn run(&self, req: &PlannerRequest<'_>) -> Result<String>;
 }
 
+/// The model a provider uses when the config names none (`None`: the provider has its own, e.g. Claude Code).
+pub fn default_model(provider: PlannerProviderId) -> Option<&'static str> {
+    match provider {
+        PlannerProviderId::Anthropic => Some(anthropic::DEFAULT_MODEL),
+        PlannerProviderId::Openai => Some(openai::DEFAULT_MODEL),
+        PlannerProviderId::Openrouter => Some(openai::OPENROUTER_MODEL),
+        PlannerProviderId::ClaudeCode => None,
+    }
+}
+
 /// Build the planner a `PlannerConfig` names, reading its key from `keys`.
 pub fn create_planner(cfg: &PlannerConfig, keys: &Keys) -> Result<Box<dyn Planner>> {
     match cfg.provider {

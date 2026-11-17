@@ -11,9 +11,9 @@ use super::http::post_json;
 use super::tools::ToolSpec;
 use super::{Planner, PlannerRequest, non_empty};
 
-const DEFAULT_MODEL: &str = "gpt-6-astra";
+pub(crate) const DEFAULT_MODEL: &str = "gpt-6-astra";
 const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-const OPENROUTER_MODEL: &str = "meta/muse-spark-1.3-contributor";
+pub(crate) const OPENROUTER_MODEL: &str = "meta/muse-spark-1.3-contributor";
 const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
 
 pub(crate) struct OpenAi {

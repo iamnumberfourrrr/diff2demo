@@ -97,6 +97,21 @@ pub(crate) fn voice_style(voice: &str, token_count: usize) -> Result<Vec<f32>> {
     Ok(bytes[row * 1024..(row + 1) * 1024].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
 }
 
+/// True when the ONNX Runtime library is present (installed or named by `ORT_DYLIB_PATH`).
+pub fn runtime_installed() -> bool {
+    runtime_lib().is_ok()
+}
+
+/// True when the model and its tokenizer are present.
+pub fn model_installed() -> bool {
+    model_path().is_file() && model_dir().join("tokenizer.json").is_file()
+}
+
+/// True when the voice file for `voice` has been downloaded.
+pub fn voice_installed(voice: &str) -> bool {
+    voice_path(voice).is_file()
+}
+
 /// True when every piece `synthesize` needs is present on disk. This does not check hashes;
 /// `ensure_installed` does that.
 pub fn is_installed(voice: &str) -> bool {

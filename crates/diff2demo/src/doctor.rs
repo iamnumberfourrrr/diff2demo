@@ -196,14 +196,27 @@ pub fn voice(ctx: &Context) -> Check {
     match ctx.voice() {
         VoiceProviderId::Kokoro => {
             let voice = ctx.config.and_then(|c| c.voice.as_ref()).and_then(|v| v.voice.clone()).unwrap_or_else(|| d2d_kokoro::DEFAULT_VOICE.to_string());
+            if !d2d_kokoro::VOICES.contains(&voice.as_str()) {
+                return Check::fail("voice", format!("\"{voice}\" is not a Kokoro voice"), "diff2demo voices (lists them), then set voice.voice in the config");
+            }
             let mut missing = Vec::new();
             if which("espeak-ng").is_none() {
                 missing.push("espeak-ng (brew install espeak-ng, or apt install espeak-ng)");
             }
-            if !d2d_kokoro::is_installed(&voice) {
-                missing.push("the Kokoro runtime and model (diff2demo setup --only voice)");
+            let engine_missing = !d2d_kokoro::runtime_installed() || !d2d_kokoro::model_installed();
+            if engine_missing {
+                missing.push("the Kokoro runtime and model");
             }
-            if missing.is_empty() { Check::ok("voice", format!("kokoro, voice {voice}: runtime, model and espeak-ng found")) } else { Check::fail("voice", format!("kokoro is missing {}", missing.join(" and ")), "diff2demo setup --only voice") }
+            let voice_missing = !d2d_kokoro::voice_installed(&voice);
+            if voice_missing {
+                missing.push("the voice file");
+            }
+            if missing.is_empty() {
+                Check::ok("voice", format!("kokoro, voice {voice}: runtime, model and espeak-ng found"))
+            } else {
+                let fix = if engine_missing { "diff2demo setup --only voice".to_string() } else if voice_missing { format!("diff2demo voices get {voice}") } else { "install espeak-ng".to_string() };
+                Check::fail("voice", format!("kokoro voice {voice} is missing {}", missing.join(" and ")), fix)
+            }
         }
         VoiceProviderId::Say => {
             if which("say").is_some() { Check::ok("voice", "say (macOS)") } else { Check::fail("voice", "`say` exists on macOS only", "use --voice kokoro") }
@@ -240,7 +253,7 @@ pub fn planner(ctx: &Context) -> (Check, Option<String>) {
     };
     let cfg = match cfg {
         Ok(c) => c,
-        Err(e) => return (Check::fail("planner", e.0.lines().next().unwrap_or("no planner").to_string(), "set OPENROUTER_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY in the environment or a .env file, or install Claude Code (`claude`)"), None),
+        Err(e) => return (Check::fail("planner", e.0.lines().next().unwrap_or("no planner").to_string(), "diff2demo planner (guided), or set OPENROUTER_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY in the environment or a .env file, or install Claude Code (`claude`)"), None),
     };
     let host = match (cfg.provider, cfg.base_url.as_deref()) {
         (_, Some(u)) => Some(u.to_string()),
@@ -251,7 +264,7 @@ pub fn planner(ctx: &Context) -> (Check, Option<String>) {
     };
     match d2d_ai::planner::create_planner(&cfg, ctx.keys) {
         Ok(p) => (Check::ok("planner", format!("{:?}", p.id()).to_lowercase()), host),
-        Err(e) => (Check::fail("planner", e.0, "set the key named above in the environment or a .env file"), None),
+        Err(e) => (Check::fail("planner", e.0, "diff2demo planner (guided), or set the key named above in the environment or a .env file"), None),
     }
 }
 

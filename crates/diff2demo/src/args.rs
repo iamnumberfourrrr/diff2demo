@@ -15,6 +15,8 @@ Usage
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
   diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
   diff2demo setup    [--yes] [--only voice|chromium|ffmpeg]              download what is not in the binary (voice runtime and model, Chromium, ffmpeg)
+  diff2demo planner  [--planner P[:MODEL]] [--planner-url URL] [--yes] [--no-test]   guided setup: choose the planner, save its key, test it
+  diff2demo voices   [list | get <voice…|all>]                           list Kokoro voices; download more (about 0.5 MB each)
   diff2demo doctor   [--json] [--fix] [--online] [options]               check every prerequisite of the configured Demo path
   diff2demo --version
 
@@ -61,6 +63,7 @@ pub struct Flags {
     pub fix: bool,
     pub online: bool,
     pub only: Option<String>,
+    pub no_test: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -74,7 +77,7 @@ const VALUE_FLAGS: [&str; 17] = [
     "repo", "range", "brief", "plan", "out", "retake", "hint", "url", "start", "browser", "endpoint", "profile", "voice", "planner",
     "planner-url", "port", "only",
 ];
-const BOOL_FLAGS: [&str; 10] = ["uncommitted", "headed", "yes", "force", "no-open", "help", "version", "json", "fix", "online"];
+const BOOL_FLAGS: [&str; 11] = ["uncommitted", "headed", "yes", "force", "no-open", "help", "version", "json", "fix", "online", "no-test"];
 
 pub fn parse(args: Vec<String>) -> Result<Parsed> {
     let mut f = Flags::default();
@@ -122,6 +125,7 @@ fn set_bool(f: &mut Flags, n: &str) {
         "json" => f.json = true,
         "fix" => f.fix = true,
         "online" => f.online = true,
+        "no-test" => f.no_test = true,
         _ => {}
     }
 }
@@ -189,6 +193,20 @@ fn planner_provider(s: &str) -> Result<PlannerProviderId> {
     }
 }
 
+/// The planner `--planner P[:MODEL]` / `--planner-url URL` name, if either was given.
+pub fn planner_from_flags(f: &Flags) -> Result<Option<PlannerConfig>> {
+    if f.planner.is_none() && f.planner_url.is_none() {
+        return Ok(None);
+    }
+    let spec = f.planner.clone().unwrap_or_else(|| if f.planner_url.is_some() { "openai".into() } else { "openrouter".into() });
+    let (provider, model) = spec.split_once(':').map_or((spec.as_str(), None), |(p, m)| (p, Some(m)));
+    Ok(Some(PlannerConfig {
+        provider: planner_provider(provider)?,
+        model: model.filter(|m| !m.is_empty()).map(str::to_string),
+        base_url: f.planner_url.clone(),
+    }))
+}
+
 /// The repo's config with the command-line overrides applied. `file` is the loaded config, if any.
 pub fn settings(f: &Flags, file: Option<ProjectConfig>, repo: &std::path::Path) -> Result<ProjectConfig> {
     let url = f.url.clone().or_else(|| file.as_ref().map(|c| c.url.clone())).ok_or_else(|| {
@@ -227,14 +245,8 @@ pub fn settings(f: &Flags, file: Option<ProjectConfig>, repo: &std::path::Path) 
         }
         c.voice = Some(vc);
     }
-    if f.planner.is_some() || f.planner_url.is_some() {
-        let spec = f.planner.clone().unwrap_or_else(|| if f.planner_url.is_some() { "openai".into() } else { "openrouter".into() });
-        let (provider, model) = spec.split_once(':').map_or((spec.as_str(), None), |(p, m)| (p, Some(m)));
-        c.planner = Some(PlannerConfig {
-            provider: planner_provider(provider)?,
-            model: model.filter(|m| !m.is_empty()).map(str::to_string),
-            base_url: f.planner_url.clone(),
-        });
+    if let Some(p) = planner_from_flags(f)? {
+        c.planner = Some(p);
     }
     Ok(c)
 }

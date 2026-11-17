@@ -18,7 +18,9 @@ use std::sync::Mutex;
 
 use d2d_types::{err, Result};
 
-pub use install::{ensure_installed, ensure_model, ensure_runtime, ensure_voice, is_installed};
+pub use install::{
+    ensure_installed, ensure_model, ensure_runtime, ensure_voice, is_installed, model_installed, runtime_installed, voice_installed,
+};
 
 /// Voice used when the caller does not choose one (the TS default).
 pub const DEFAULT_VOICE: &str = "af_heart";

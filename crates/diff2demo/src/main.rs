@@ -3,6 +3,7 @@
 mod args;
 mod doctor;
 mod engine;
+mod planner_setup;
 mod setup;
 
 use std::io::{BufRead, Write};
@@ -47,6 +48,8 @@ fn run() -> Result<u8> {
         "doctor" => doctor(&repo, f),
         "setup" => setup_cmd(&repo, f).map(|()| 0),
         "studio" => studio(rest, &repo, f).map(|()| 0),
+        "voices" => voices(rest).map(|()| 0),
+        "planner" => planner_setup::run(&repo, f).map(|()| 0),
         "render" | "plan" => render(command == "plan", &repo, f),
         "auth" if rest.first().map(String::as_str) == Some("login") && rest.len() > 1 => auth_login(&rest[1], &repo, f).map(|()| 0),
         _ => {
@@ -263,4 +266,40 @@ fn studio(paths: &[String], repo: &Path, f: &args::Flags) -> Result<()> {
     println!("Stopping the Studio …");
     handle.close();
     Ok(())
+}
+
+/// `voices` lists the Kokoro voices and which are downloaded; `voices get <name…|all>` downloads more. A voice
+/// file is about 0.5 MB; the runtime and model they run on come from `setup --only voice`.
+fn voices(rest: &[String]) -> Result<()> {
+    let log = stderr_log();
+    match rest.first().map(String::as_str) {
+        None | Some("list") => {
+            for v in d2d_kokoro::VOICES {
+                let mark = if d2d_kokoro::voice_installed(v) { "✓" } else { " " };
+                let default = if *v == d2d_kokoro::DEFAULT_VOICE { "  (default)" } else { "" };
+                println!("{mark} {v}{default}");
+            }
+            println!("\n✓ = downloaded. Get more: diff2demo voices get <voice…|all>. Use one: voice.voice in the config, or --voice kokoro:<voice>.");
+            Ok(())
+        }
+        Some("get") => {
+            let names: Vec<&str> = match &rest[1..] {
+                [] => return Err(Error::new("voices get needs voice names (see `diff2demo voices`) or `all`")),
+                [a] if a == "all" => d2d_kokoro::VOICES.to_vec(),
+                list => list.iter().map(String::as_str).collect(),
+            };
+            if let Some(bad) = names.iter().find(|n| !d2d_kokoro::VOICES.contains(n)) {
+                return Err(Error(format!("\"{bad}\" is not a Kokoro voice (see `diff2demo voices`)")));
+            }
+            for n in &names {
+                d2d_kokoro::ensure_voice(n, &log)?;
+            }
+            println!("✓ {} voice{} ready", names.len(), if names.len() == 1 { "" } else { "s" });
+            if !d2d_kokoro::runtime_installed() || !d2d_kokoro::model_installed() {
+                println!("  The Kokoro runtime and model are not downloaded yet: diff2demo setup --only voice");
+            }
+            Ok(())
+        }
+        Some(other) => Err(Error(format!("Unknown voices command \"{other}\" (list, get)"))),
+    }
 }

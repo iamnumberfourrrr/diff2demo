@@ -31,7 +31,7 @@ diff2demo doctor                        # checks every prerequisite of your Demo
 | ffmpeg | `$DIFF2DEMO_FFMPEG`, `<user dir>/bin/ffmpeg`, or `ffmpeg` on PATH; `diff2demo setup` downloads a static build |
 | Chrome | `$DIFF2DEMO_CHROME`, Chrome for Testing from `setup`, or an installed Chrome/Chromium |
 | Kokoro voice (default) | `setup` downloads the ONNX Runtime library, the model (~90 MB) and the voice; `espeak-ng` comes from your package manager (`brew install espeak-ng`, `apt install espeak-ng`) |
-| a planner | one of `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or the `claude` CLI |
+| a planner | `diff2demo planner` walks you through it (below); or set one of `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or have the `claude` CLI |
 
 `diff2demo doctor [--json] [--fix] [--online]` prints one line per check (`ok`, `warn`, `fail`, `skip`), each with the exact fix; it exits 1 on any `fail`. `--fix` runs `setup` for what is missing.
 
@@ -149,7 +149,7 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
 - **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
 
-Keys never go in the repo. Set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
+Keys never go in the repo. `diff2demo planner` is the guided way: it shows what would be used now, lets you choose OpenRouter, Anthropic, OpenAI, Claude Code or a local OpenAI-compatible server (Ollama), takes the key without echoing it, saves it in `<user dir>/.env` (mode 0600, shared by every project), sends one real one-line request to prove it works, and can record the choice in `diff2demo.config.json` (no key). A mistyped key is not saved unless you say so. `--planner P[:MODEL] [--planner-url URL] [--yes] [--no-test]` skips the questions. A `.env` found upward from the working directory wins over the user one; the environment wins over both. Or set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
 
 ## Plan v2
 

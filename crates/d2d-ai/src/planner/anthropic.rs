@@ -10,7 +10,7 @@ use super::http::post_json;
 use super::tools::ToolSpec;
 use super::{Planner, PlannerRequest};
 
-const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
+pub(crate) const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
 const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 const MAX_TOKENS: u64 = 8000;
 const API_VERSION: &str = "2023-06-01";
