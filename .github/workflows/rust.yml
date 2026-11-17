@@ -1,0 +1,62 @@
+name: rust
+on:
+  push:
+    branches: [main, rust-rewrite]
+    tags: ['v*']
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The Studio UI is wasm: platform independent, built once and embedded in every binary.
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - run: scripts/build-ui.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: ui-dist, path: crates/d2d-ui/dist }
+
+  test:
+    needs: ui
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-13]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ui-dist, path: crates/d2d-ui/dist }
+      - run: cargo test --workspace --exclude d2d-ui --exclude demo-app
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64 }
+          - { os: ubuntu-24.04-arm, name: linux-arm64 }
+          - { os: macos-14, name: darwin-arm64 }
+          - { os: macos-13, name: darwin-x64 }
+    runs-on: ${{ matrix.os }}
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ui-dist, path: crates/d2d-ui/dist }
+      - run: cargo build --release -p diff2demo
+      - name: Smoke test
+        run: |
+          target/release/diff2demo --version
+          target/release/diff2demo doctor --json || true
+      - run: |
+          cp target/release/diff2demo diff2demo-${{ matrix.name }}
+          shasum -a 256 diff2demo-${{ matrix.name }} > diff2demo-${{ matrix.name }}.sha256
+          ls -l diff2demo-${{ matrix.name }}
+      - uses: softprops/action-gh-release@v2
+        with: { files: 'diff2demo-${{ matrix.name }}*' }
