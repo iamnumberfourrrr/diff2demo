@@ -1,0 +1,16 @@
+[package]
+name = "d2d-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["kokoro"]
+# The local Kokoro voice lives in its own crate (it is the heavy part: an ONNX runtime and model).
+kokoro = ["dep:d2d-kokoro"]
+
+[dependencies]
+d2d-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+d2d-kokoro = { path = "../d2d-kokoro", optional = true }

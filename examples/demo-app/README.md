@@ -20,12 +20,12 @@ node packages/cli/src/cli.ts studio examples/demo-app
 ```
 
 1. The Studio opens at `http://127.0.0.1:4545/` with the **demo-app** Project already registered and configured (`diff2demo.config.json` here).
-2. On its card, under **Blank Demo**, type a title and press *Create Blank Demo*. The Demo opens and its Live Page starts Acme Tasks for you (`node server.mjs`, port 4610). The first time takes a few seconds.
+2. On its card, under **Blank Demo**, type a title and press *Create Blank Demo*. The Demo opens and its Live Page starts Acme Tasks for you (`cargo run -q -p demo-app`, port 4610). The first time takes a few seconds.
 3. On the Live Page, sign in with any email and password.
 4. In the **Start Point** (top of the Step pane), *Save the sign-in as* `acme`, then press *Start*.
 5. Turn on **Teach** and use the app, or press **Pick** and click an element. The Actions appear in Step 1 of the Step pane.
 
-The Studio stops Acme Tasks when it stops. To look at the app on its own, run `node server.mjs` in this folder and open `http://127.0.0.1:4610/`. If port 4610 is taken, change both `url` and `start` in `diff2demo.config.json`, e.g. `"start": "PORT=4620 node server.mjs"`.
+The Studio stops Acme Tasks when it stops. To look at the app on its own, run `cargo run -q -p demo-app` in this folder and open `http://127.0.0.1:4610/`. If port 4610 is taken, change both `url` and `start` in `diff2demo.config.json`, e.g. `"start": "PORT=4620 cargo run -q -p demo-app"`.
 
 *Draft Narration* needs a planner (an API key in `.env`, or `claude` on PATH). Filming and voice previews use the local voice, which downloads about 90 MB the first time.
 
@@ -42,6 +42,8 @@ The Live Page then shows the planned Demo, ready to check, film and render. Plan
 ## Data
 
 Sign in with any email and password. The data lives in memory: visit `/reset` (or restart) to start over. To start every Demo from the same data, give it the Setup Action `{ "action": "goto", "path": "/reset" }`.
+
+The Rust port matches the Node original except for two known differences: a `PUT /api/profile` body with extra keys returns them in sorted order rather than the order sent, and a malformed JSON body reports a different parse-error message.
 
 ## What to try
 

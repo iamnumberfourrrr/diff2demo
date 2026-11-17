@@ -1,8 +1,8 @@
 {
   "url": "http://127.0.0.1:4610",
-  "start": "node server.mjs",
+  "start": "cargo run -q -p demo-app",
   "uiPaths": [
-    "*.mjs"
+    "*.rs"
   ],
   "viewport": {
     "width": 1920,

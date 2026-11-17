@@ -154,6 +154,71 @@ Define Steps on the live Target App instead of in forms, with no Playwright or w
 - Native `<select>` popups are not part of the page's frames; the Studio shows their options as its own menu.
 - Bot checks that look past the user agent and `navigator.webdriver` (CAPTCHAs, fingerprinting) still stop a launched browser; use attach for those sites.
 
+### Release: single binary and `doctor`
+
+Ship `diff2demo` as one executable per platform instead of `git clone` + `npm install` + `npx playwright install` + `npm run build`. Decisions and the spike behind them: [ADR 0011](./adr/0011-single-binary-with-fetched-prerequisites.md).
+
+**Spike result** (`bun build --compile packages/cli/src/cli.ts`, Bun 1.4.4, macOS arm64, 0.5 s, 101 MB):
+
+| Piece | Result in the compiled binary | Consequence |
+|---|---|---|
+| CLI, `core`, planner, Studio server | `--help` and `studio` start; the Studio answers on its port | Compiles as is. |
+| Studio web UI | Served the "UI not built" page: `serveUi` finds `dist/` via `import.meta.url`, which is not on disk | Embed `packages/studio/dist` and serve from the embedded files. |
+| `ffmpeg-static` | `FFMPEG` resolves to the **build machine's** `node_modules` path (it only worked because the binary ran on the build machine) | Never use the baked path: embed ffmpeg or fetch it, and resolve at run time. |
+| `kokoro-js` (default voice) | `ERR_DLOPEN_FAILED`: `libonnxruntime.1.21.0.dylib` is not embedded (208 MB of `onnxruntime-node/bin`). Importing it from a folder on disk fails too: the compiled binary resolves no bare package names (`Cannot find package '@huggingface/transformers'`) | Kokoro is **not** bundled. A **voice pack** is downloaded by first-time setup and run as a helper process; see below. |
+| Playwright | Imports; `chromium.executablePath()` points at `~/Library/Caches/ms-playwright/…` | Chromium (~150 MB) cannot and should not be inside the binary: fetch on first use. |
+| `--version` | Not a flag; falls through to the help text | Add it; the release stamps the version. |
+
+| Epic | Acceptance |
+|---|---|
+| **`diff2demo doctor`** | Checks every prerequisite of the *configured* Demo path and prints one line per check: `ok`, `warn`, `fail` or `skip`, each non-ok with the exact command or setting that fixes it. Exit 0 with no `fail`, 1 otherwise. Works from the compiled binary and with a missing or broken voice pack (that is the case it exists for). Flags: `--json` (stable shape, for CI and bug reports), `--fix` (runs the same installs as `setup`, after listing them), `--online` (adds the network checks), `--repo DIR` and the render flags, so it checks what `render` would use. Reads `diff2demo.config.json` if present; without one it checks the defaults. |
+| **`diff2demo setup` (first-time setup)** | Downloads what is not in the binary into `<userDir>`: the **voice pack** (Kokoro runtime), the Kokoro model (~90 MB, `<userDir>/models`, as today), and Chromium (Playwright's installer). It lists each download with its size and asks once (`--yes` skips the question, `--only voice\|chromium` picks one). It is idempotent: finished pieces are skipped, an interrupted download restarts that piece. It runs automatically, with the same question, the first time a command needs a missing piece (`render` with the `kokoro` voice, any launched browser), and the install script ends by running it. A provider that does not use a piece never downloads it: with `voice.provider` set to `say`, `openai` or `elevenlabs`, Kokoro is not fetched. Offline, a missing piece is a `fail` that names the URL and the folder to copy it into. |
+| **Self-contained runtime** | The Studio UI is embedded; ffmpeg is resolved from the embedded or fetched copy, never from the build machine; a render on a machine that has only the binary, `git`, a planner key and the pieces `setup` fetched passes. |
+| **Release pipeline** | A tag builds, per platform (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`) on a runner of that platform, the binary and its **voice pack** (built from the lockfile, pruned to that platform), runs the smoke test below on them, and attaches both with a `SHA256SUMS` file to a GitHub Release of the private repo. `--version` prints the tag and commit. |
+| **Install** | `install.sh`: detects platform, downloads the binary with `gh release download` (private repo), verifies the checksum, puts it on `PATH`, then runs `diff2demo setup` and `diff2demo doctor`. `diff2demo upgrade` is out of scope; re-run the installer. macOS: the binary is ad-hoc signed at build so it runs on Apple silicon; a download through `gh` carries no quarantine flag. Developer ID signing and notarization wait for the public release. |
+| **Docs** | README *Install* leads with the binary; the source install moves to *Development*. A *Troubleshooting* section is one line per `doctor` check id. |
+
+**Doctor checks.** Each has a stable id, runs on its own with a timeout, and a failing check never stops the rest. A check is `skip` when the configured Demo does not use it (no `say` check unless `voice.provider` is `say`).
+
+| id | Checks | `fail` when | Fix shown |
+|---|---|---|---|
+| `platform` | OS and CPU are one of the four released, or Windows through WSL | native Windows | use WSL |
+| `binary` | version, embedded Studio UI present, runtime directory writable | UI missing or directory not writable | reinstall |
+| `userdir` | `<userDir>` exists, is writable, free space ≥ 2 GB (models, Takes) | not writable or < 500 MB; `warn` below 2 GB | set `DIFF2DEMO_HOME` |
+| `git` | `git` on `PATH`, version ≥ 2.20; with `--repo`, the folder is a repository or a `--brief`/blank Demo is in use | no `git` and a Change is requested | install git |
+| `config` | `diff2demo.config.json` parses and validates; `url` set | invalid | the validation message |
+| `ffmpeg` | the resolved binary runs, has `libx264`, `aac`, and the `gif` and `concat` paths used by `takes.ts` and `outputs.ts` (a 1-second encode round trip) | missing or an encode fails | reinstall or `--fix` |
+| `chromium` | Playwright's Chromium is installed for the pinned build; a headless launch to `about:blank` and back closes in < 15 s | not installed or does not launch (missing shared libraries on Linux are listed by name) | `doctor --fix` (`playwright install chromium`); on Linux also `playwright install-deps` |
+| `chrome-attach` | only when `browser.source` is `attach`: `DevToolsActivePort` found for auto, or the `endpoint` answers `/json/version`; Chrome ≥ 144 for auto | not reachable | the `chrome://inspect/#remote-debugging` steps from the README |
+| `browser-remote` | only for `remote`: the endpoint accepts a connection | refused | check the endpoint |
+| `voice` | per provider: `kokoro` needs the voice pack (version matches the binary), the model, and a working helper (the check synthesizes one word); `say` exists (macOS); `openai` and `elevenlabs` have a key | the provider cannot run; the pack or model not downloaded yet is `fail` for `kokoro` only when `kokoro` is the configured voice | `diff2demo setup --only voice`, or switch provider |
+| `planner` | resolves the provider exactly as `planner/index.ts` does; the key is present, or `claude` is on `PATH` and logged in; `--online` makes one cheap authenticated request | nothing resolves | the existing "no planner" advice, plus `OPENROUTER_API_KEY` in `.env` |
+| `target` | the `start` command's executable is on `PATH`; the `url` answers (`skip` when it will be started by `render`; a website `url` is only checked for reachability) | `url` set with no `start` and nothing answering a local address | start the app or set `start` |
+| `port` | the Studio port (default 4545) is free | in use | `--port` |
+| `network` | `--online` only: reachable hosts of the configured providers, the release host and `huggingface.co` while a voice piece is missing, `cdn.playwright.dev` while Chromium is missing | the needed host is unreachable | proxy settings, or copy the pieces in |
+| `secrets` | a `.env` found upward from the working directory is git-ignored in its repository | tracked or not ignored: `warn` | add to `.gitignore` |
+
+**Voice pack (decided, [ADR 0011](./adr/0011-single-binary-with-fetched-prerequisites.md)).** A per-platform tarball with `kokoro-js`, `@huggingface/transformers`, the current platform's `onnxruntime-node` binding, `sharp` (the transformers import needs it) and a `synth.mjs` worker, unpacked to `<userDir>/runtime/voice-<version>/`. The `kokoro` provider does not import `kokoro-js` in the binary; it starts `process.execPath` with `BUN_BE_BUN=1` running `synth.mjs` (the compiled binary then acts as plain Bun with normal package resolution), keeps that process alive for the whole run so the model loads once, and sends it one line per Narration. Verified in the spike: `BUN_BE_BUN=1 ./binary synth.mjs <models> <out.wav>` wrote a wav in 1.4 s with a pack pruned to darwin-arm64 (140 MB unpacked, **55.7 MB** as `.tar.gz`; the full `npm install` was 409 MB). Playwright's CLI also runs this way (`BUN_BE_BUN=1 ./binary …/playwright-core/cli.js install chromium` listed the pinned Chromium 158 build), so the pack carries `playwright-core` at the bundled version for the Chromium install.
+
+**Smoke test (release gate):** on each built asset, in a clean `DIFF2DEMO_HOME` and with no `node_modules` on the machine: `--version`; `setup --yes` then `doctor --json` has no `fail`; `studio --no-open` serves the real UI (not the "not built" page); `plan --brief` and `render --plan` of `examples/demo-app` with the Kokoro voice produce an MP4, SRT, Preview and Guide. This is the check that the spike's three failures (Studio UI, ffmpeg path, voice runtime) cannot come back.
+
+**Order of work**
+
+1. `doctor` first, as a library in `core` plus the CLI command, run from source. It is useful today and defines the list of prerequisites the binary must satisfy. Tests: one per check, against fake `PATH`, config and user directories.
+2. Runtime resolution: replace the `ffmpeg-static` import in `core/src/ffmpeg.ts` with a resolver (`$DIFF2DEMO_FFMPEG`, then the fetched or embedded copy); serve the Studio UI through one asset function that has a disk and an embedded implementation; add `--version`.
+3. The voice pack: `synth.mjs` worker and protocol, the `kokoro` provider talking to it (the same path from source, with `node`), the pack build script, and `setup`.
+4. Build script and the smoke test on the local platform.
+5. CI matrix, release assets, `install.sh`, README.
+
+**Known limits (decided):**
+
+- The binary is not offline-complete: the voice pack, the Kokoro model and Chromium are downloaded once by `setup`. An air-gapped install copies `<userDir>` from another machine; `doctor` names what is missing.
+- The voice pack is hosted as a release asset of the private repo, so `setup` downloads it with `gh release download` or a `GITHUB_TOKEN` until the repository is public; without either, `setup` says so and names the asset. Chromium and the model come from public hosts.
+- The pack is per platform and pinned to the binary's version; an upgraded binary downloads its own pack and leaves the old one for `setup --prune`.
+- Size: expect about 100 MB for the binary, plus in `<userDir>` a voice pack of about 56 MB (140 MB unpacked), the 90 MB voice model and about 150 MB of Chromium.
+- `git`, and `claude` for the `claude-code` planner, stay external prerequisites; they are checked, not bundled.
+- Windows stays WSL-only; the Linux asset is the one WSL uses.
+
 ### M3: Inputs and Stages
 
 | Epic | Acceptance |
