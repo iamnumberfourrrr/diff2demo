@@ -12,7 +12,7 @@ flowchart LR
   K --> J[Join the Takes] --> D[Demo · SRT · Preview · Guide]
 ```
 
-Vocabulary: [GLOSSARY.md](GLOSSARY.md). Direction: [docs/ROADMAP.md](docs/ROADMAP.md). Decisions: [docs/adr](docs/adr).
+Vocabulary: [GLOSSARY.md](GLOSSARY.md). Charter: [docs/CHARTER.md](docs/CHARTER.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Decisions: [docs/adr](docs/adr).
 
 ## Install
 
