@@ -52,6 +52,26 @@ The product is feature-complete for its first audience and unproven in three way
 
 Target: ≥ 60 % of rendered Demos at ≤ 1 edit on the dogfood set by v1.0; ≥ 80 % for the public release (v2.0). These are starting guesses; set them after two weeks of ledger data and write the real numbers here. The ledger also records filming time and binary size so performance (decision 4) is measured by the same file.
 
+## Greatness bar
+
+"Greatest of all time" is not measurable; "the default way a web change is shown" is. We are great when each line below is true and the ledger can show it. None of them relaxes a principle below: ambition raises the bar on reliability, it does not buy scope.
+
+| Claim | Measure | Today | Bar |
+|---|---|---|---|
+| **Zero-edit is the common case** | Share of rendered Demos with 0 Steps changed from the planner's Plan | Unmeasured | ≥ 50 % at v2.0, ≥ 70 % later; ≤ 1 edit stays the publish gate |
+| **Faster than the diff** | Wall time from `diff2demo <PR>` to a rendered Demo, 5-Step change | Unmeasured | ≤ 3 min on an M-series Mac; render ≤ 1.5× Demo length |
+| **Install is instant** | `install.sh` to first `doctor` pass, clean Linux and macOS | Unrun | ≤ 10 s plus `setup` downloads with progress |
+| **Stranger success** | Non-engineers reaching a rendered Demo unaided | Untested | 5 of 5 |
+| **Demos stay true** | A Demo re-filmed after a new push re-films only Steps whose Fingerprint changed | Not built | ≥ 80 % of Steps reused on a typical follow-up commit |
+| **Never lies** | Demos shipped that narrate a frozen or wrong screen | Gated by rehearsal | 0, tracked as a ledger field, any occurrence is a release blocker |
+
+Two bets sit behind the middle rows and are not yet in Next:
+
+- **Living Demo (incremental re-film).** One Take per Step ([ADR 0008](./adr/0008-steps-filmed-one-take-each.md)) and Fingerprints already say which Steps a change touched. A push to the PR re-films those Steps only and re-renders. The Demo stops being a snapshot and tracks the PR. Done when a one-line UI change re-films one Step and the ledger shows it. Kill signal: Fingerprint false-negatives (a changed Step reused) above 2 % of reused Steps; then re-film everything and keep Fingerprints for Repair only.
+- **Plan as regression artifact.** The committed Plan plus Fingerprints is a reviewable description of a user flow. `diff2demo check` rehearses it without filming and exits non-zero when a Step no longer matches the screen. This is the same rehearsal gate ([ADR 0005](./adr/0005-rehearsal-gates-recording.md)) run in CI, with no new engine. Kill signal: if authors do not commit Plans, drop it.
+
+Order of work does not change: v1.0 proof first. These two start only after the ledger exists, because without it we cannot tell whether either moved the numbers.
+
 ## Horizons
 
 ### Now: v1.0, the Rust release (finish what the goal promised)
@@ -96,6 +116,7 @@ Decided: the repository goes public under Apache-2.0. Gate, all required:
 
 - **GitHub Action and PR comment** (engineers): headless render on same-repo PRs, one comment with Preview and Plan; optional bucket storage for permanent links. Ships after v1.x trust metrics are met, because a bot posting broken Demos on PRs costs us credibility we cannot buy back.
 - **Theming and brand**: intro and outro cards, captions style, logos. Only after publishable-with-one-edit is the common case; polish on unreliable output is wasted.
+- **Living Demo and `check`** (see *Greatness bar*): after v1.0 ledger data exists and Repair meets its bet-1 target.
 
 ### Never (unless the charter is revised)
 
