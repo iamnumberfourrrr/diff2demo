@@ -111,7 +111,7 @@ As of 2026-11-20, on **macOS arm64 only**.
 
 - `cargo test --workspace --exclude d2d-ui --exclude demo-app`, `cargo test -p d2d-ui`, `cargo check -p d2d-ui --target wasm32-unknown-unknown`.
 - `scripts/release.sh`: the release binary with the UI embedded is 2,001,360 bytes.
-- `scripts/smoke.sh` on that binary, with a copy of a populated user directory: `doctor`, the embedded UI served, a full Kokoro render of `examples/demo-app/smoke.plan.json` (8 Steps, 68.6 s Demo in 145 s), `stats`.
+- `scripts/smoke.sh` on that binary, with a copy of a populated user directory: `doctor`, the embedded UI served, a full Kokoro render of `examples/demo-app/smoke.plan.json` (8 Steps, 68.6 s Demo in 122.8 s on an idle machine, 145 s under load), `stats`.
 - The Studio, driven in a real browser against the Rust server: Blank Demo, Live Page, hand sign-in, Auth Profile, Start Point, Teach, the off-the-Plan banner, Draft Narration, Plan from a Brief, Film every Step and one Step, Render, Outputs, Pick, Replay, and accepting a Repair.
 - A hosted planner (OpenRouter) and the `claude` CLI planner, live.
 - `install.sh` against a local server: install, checksum mismatch (nothing installed), missing asset.
