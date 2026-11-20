@@ -9,14 +9,14 @@ use std::thread;
 
 use d2d_media::FfmpegPath;
 
-/// `$DIFF2DEMO_FFMPEG`, else the dev copy in `node_modules`; `None` (with a note) when neither exists.
+/// The ffmpeg the product itself would use (`$DIFF2DEMO_FFMPEG`, `<user dir>/bin/ffmpeg`, then `ffmpeg` on `PATH`);
+/// `None` (with a note) when there is none.
 pub fn ffmpeg_or_skip() -> Option<FfmpegPath> {
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../node_modules/ffmpeg-static/ffmpeg");
-    let p = std::env::var_os("DIFF2DEMO_FFMPEG").map(PathBuf::from).filter(|p| p.is_file()).or(dev.is_file().then_some(dev));
+    let p = FfmpegPath::resolve().ok();
     if p.is_none() {
-        eprintln!("SKIPPED: set DIFF2DEMO_FFMPEG to run the ffmpeg tests");
+        eprintln!("SKIPPED: install ffmpeg or run `diff2demo setup --only ffmpeg` to run the ffmpeg tests");
     }
-    p.map(FfmpegPath::new)
+    p
 }
 
 pub fn temp_dir(name: &str) -> PathBuf {

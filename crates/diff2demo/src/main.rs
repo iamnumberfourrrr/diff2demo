@@ -49,6 +49,7 @@ fn run() -> Result<u8> {
         "setup" => setup_cmd(&repo, f).map(|()| 0),
         "studio" => studio(rest, &repo, f).map(|()| 0),
         "voices" => voices(rest).map(|()| 0),
+        "stats" => stats(f).map(|()| 0),
         "planner" => planner_setup::run(&repo, f).map(|()| 0),
         "render" | "plan" => render(command == "plan", &repo, f),
         "auth" if rest.first().map(String::as_str) == Some("login") && rest.len() > 1 => auth_login(&rest[1], &repo, f).map(|()| 0),
@@ -180,6 +181,7 @@ fn render(plan_only: bool, repo: &Path, f: &args::Flags) -> Result<u8> {
         hint: f.hint.clone(),
         stop_after_plan: plan_only,
         retake,
+        ledger: true,
         log: log.clone(),
         cancel: d2d_types::Cancel::new(),
     });
@@ -265,6 +267,18 @@ fn studio(paths: &[String], repo: &Path, f: &args::Flags) -> Result<()> {
     }
     println!("Stopping the Studio …");
     handle.close();
+    Ok(())
+}
+
+/// `stats` reads the run ledger (`<userDir>/ledger.jsonl`) and prints the north star and its parts. Local only.
+fn stats(f: &args::Flags) -> Result<()> {
+    let file = d2d_types::ledger::ledger_path();
+    let s = d2d_types::ledger::summarize(&d2d_types::ledger::read_from(&file)?);
+    if f.json {
+        println!("{}", serde_json::to_string_pretty(&s).map_err(|e| Error(e.to_string()))?);
+    } else {
+        print!("{}", d2d_types::ledger::render_text(&s, &file));
+    }
     Ok(())
 }
 

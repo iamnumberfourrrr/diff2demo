@@ -1,7 +1,9 @@
 # Porting the Studio UI to d2d-ui
 
-The TS Studio in `packages/studio/src` is the spec. Port a file by reading it, then writing the Rust module it maps
-to in the table below. Keep the behaviour, the edge cases and the wording. Do not edit the TS.
+The TS Studio is the spec. It was deleted from the working tree at the v1.0 cut and lives at the git tag `ts-final`:
+`git show ts-final:packages/studio/src/<file>`. Paths below are relative to `packages/studio/src/` at that tag.
+Port a file by reading it, then writing the Rust module it maps to in the table below. Keep the behaviour, the edge
+cases and the wording.
 
 ## Procedure for one screen or component
 

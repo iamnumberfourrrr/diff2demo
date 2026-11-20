@@ -10,6 +10,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use d2d_ai::author::{PlanRequest, plan_demo, planner_repairer};
 use d2d_ai::change::{ChangeSpec, read_change, read_uncommitted};
@@ -19,6 +20,7 @@ use d2d_cdp::browser::SessionOptions;
 use d2d_cdp::snapshot::snapshot_page;
 use d2d_media::{Clip, FfmpegPath, RecordReport, create_voice_with, default_voice, narrate_clip, render_report, write_outputs};
 use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, DEFAULT_VIEWPORT, ProjectConfig};
+use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, baseline_beside, load_baseline};
 use d2d_types::plan::{Plan, Step, validate_plan};
 use d2d_types::user::{Keys, load_keys};
 use d2d_types::util::{Cancel, Log, now_millis};
@@ -50,6 +52,8 @@ pub struct ProduceOptions {
     pub stop_after_plan: bool,
     /// Film these Steps (0-based) again even when their Takes are fresh.
     pub retake: Vec<usize>,
+    /// Record this run in the run ledger (`diff2demo stats`). Off for tests, which must not write the user's.
+    pub ledger: bool,
     pub log: Log,
     pub cancel: Cancel,
 }
@@ -100,9 +104,51 @@ impl fmt::Display for ProduceError {
 
 type ProduceResultT = std::result::Result<ProduceResult, ProduceError>;
 
+/// What a run learned about itself, for the run ledger.
+#[derive(Default)]
+struct Note {
+    provider: Option<String>,
+    /// The planner's own Plan: written by this run, or found beside the Plan file.
+    baseline: Option<Baseline>,
+    steps: u32,
+    report: Option<RecordReport>,
+    filming: Option<Duration>,
+    demo_ms: Option<u64>,
+    final_plan: Option<Plan>,
+}
+
+/// Runs the pipeline and records it in the run ledger (`diff2demo stats`). See [`produce_inner`].
+pub fn produce(o: &ProduceOptions) -> ProduceResultT {
+    let started = Instant::now();
+    let mut note = Note::default();
+    let result = produce_inner(o, &mut note);
+    if o.ledger && !o.stop_after_plan {
+        let outcome = match &result {
+            Ok(_) => Outcome::Rendered,
+            Err(ProduceError::RecordingFailed(_)) => Outcome::Failed,
+            Err(ProduceError::Other(_)) if o.cancel.is_cancelled() => Outcome::Abandoned,
+            Err(ProduceError::Other(_)) => Outcome::Failed,
+        };
+        let mut e = Entry::new(Kind::Render, outcome, "cli", &o.out.to_string_lossy());
+        e.provider = note.provider.clone();
+        e.steps = note.steps;
+        e.wall_ms = Some(started.elapsed().as_millis() as u64);
+        e.filming_ms = note.filming.map(|d| d.as_millis() as u64);
+        if let Some(r) = &note.report {
+            r.note_in(&mut e);
+        }
+        if outcome == Outcome::Rendered {
+            e.demo_ms = note.demo_ms;
+            e.edited_steps = note.baseline.as_ref().zip(note.final_plan.as_ref()).map(|(b, p)| ledger::edited_steps(&b.plan, p));
+        }
+        ledger::record(&e);
+    }
+    result
+}
+
 /// Runs the pipeline. Every file goes beside `o.out`; scratch files live in a temp dir removed on exit, and a
 /// Target App this run started is stopped on exit.
-pub fn produce(o: &ProduceOptions) -> ProduceResultT {
+fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
     let c = &o.config;
     let log = &o.log;
     let cancel = &o.cancel;
@@ -120,8 +166,11 @@ pub fn produce(o: &ProduceOptions) -> ProduceResultT {
         plan_file = std::path::absolute(pf)?;
         plan = validate_plan(&serde_json::from_str(&fs::read_to_string(&plan_file)?)?, false)?;
         log(&format!("• Plan {} (\"{}\", {} Steps)", display_path(&plan_file), plan.title, plan.steps.len()));
+        note.baseline = load_baseline(&baseline_beside(&plan_file));
+        note.provider = note.baseline.as_ref().map(|b| b.provider.clone());
     } else {
         let p = planner_of(&mut planner, c, &keys)?;
+        let provider = planner_label(p).to_string();
         if let Some(brief) = &o.brief {
             // No code change: the planner reads the start page as it is now.
             let browser = c.browser.clone().unwrap_or_default();
@@ -170,7 +219,21 @@ pub fn produce(o: &ProduceOptions) -> ProduceResultT {
         plan_file = PathBuf::from(format!("{base}.plan.json"));
         save_plan(&plan_file, &plan)?;
         log(&format!("  Plan saved → {} (\"{}\", {} Steps)", display_path(&plan_file), plan.title, plan.steps.len()));
+        // The planner's own Plan stays beside the one the author may edit, so `stats` can count the edits.
+        let baseline = Baseline { provider: provider.clone(), plan: plan.clone() };
+        if let Err(e) = ledger::save_baseline(&baseline_beside(&plan_file), &baseline) {
+            log(&format!("  (could not keep the planner's Plan for `stats`: {e})"));
+        }
+        if o.ledger {
+            let mut e = Entry::new(Kind::Plan, Outcome::Planned, "cli", &o.out.to_string_lossy());
+            e.provider = Some(provider.clone());
+            e.steps = plan.steps.len() as u32;
+            ledger::record(&e);
+        }
+        note.provider = Some(provider);
+        note.baseline = Some(baseline);
     }
+    note.steps = plan.steps.len() as u32;
     if o.stop_after_plan {
         return Ok(ProduceResult { passed: true, plan_file, report_file: None, outputs: Vec::new() });
     }
@@ -243,6 +306,7 @@ pub fn produce(o: &ProduceOptions) -> ProduceResultT {
                 *save_err.borrow_mut() = Some(e);
             }
         };
+        let film_started = Instant::now();
         let report: RecordReport = record_takes(
             &mut plan,
             &RecordOptions {
@@ -264,6 +328,8 @@ pub fn produce(o: &ProduceOptions) -> ProduceResultT {
                 on_repair: None,
             },
         )?;
+        note.filming = Some(film_started.elapsed());
+        note.report = Some(report.clone());
         if let Some(e) = save_err.into_inner() {
             return Err(e.into());
         }
@@ -285,6 +351,8 @@ pub fn produce(o: &ProduceOptions) -> ProduceResultT {
         step_clips.push(narrate_step(s)?);
     }
     let rec = join_takes(&ffmpeg, &plan, &takes_dir, &step_clips, &work.0.join("recording.mp4"))?;
+    note.demo_ms = rec.timeline.last().map(|t| (t.end * 1000.0) as u64);
+    note.final_plan = Some(plan.clone());
     let shots = take_shots(&plan, &takes_dir)?;
     let outputs = write_outputs(&ffmpeg, &plan, &rec, &step_clips, &shots, &o.out, &work.0)?;
     Ok(ProduceResult { passed: true, plan_file, report_file: filmed.then_some(report_file), outputs })

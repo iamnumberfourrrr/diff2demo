@@ -91,6 +91,7 @@ fn options(dir: &Path, plan: &Path, port: u16, repair_attempts: Option<u32>, sto
         hint: None,
         stop_after_plan,
         retake: Vec::new(),
+        ledger: false,
         log,
         cancel: Cancel::new(),
     }

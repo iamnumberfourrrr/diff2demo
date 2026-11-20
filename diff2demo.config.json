@@ -1,7 +1,20 @@
 {
   "url": "http://127.0.0.1:4546",
-  "start": "npm run build -w packages/studio && node packages/cli/src/cli.ts studio ../sample-app --no-open --port 4546",
-  "uiPaths": ["packages/studio/src/**", "packages/studio/index.html"],
-  "viewport": { "width": 1440, "height": 900 },
-  "voice": { "provider": "kokoro", "voice": "af_heart", "speed": 1 }
+  "start": "scripts/build-ui.sh && cargo build --release -p diff2demo && target/release/diff2demo studio ../sample-app --no-open --port 4546",
+  "uiPaths": [
+    "crates/d2d-ui/src/**",
+    "crates/d2d-ui/index.html"
+  ],
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart",
+    "speed": 1.0
+  },
+  "planner": {
+    "provider": "claude-code"
+  }
 }

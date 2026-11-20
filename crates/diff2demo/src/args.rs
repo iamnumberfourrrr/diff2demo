@@ -18,6 +18,7 @@ Usage
   diff2demo planner  [--planner P[:MODEL]] [--planner-url URL] [--yes] [--no-test]   guided setup: choose the planner, save its key, test it
   diff2demo voices   [list | get <voice…|all>]                           list Kokoro voices; download more (about 0.5 MB each)
   diff2demo doctor   [--json] [--fix] [--online] [options]               check every prerequisite of the configured Demo path
+  diff2demo stats    [--json]                                            the north star and its parts, from the local run ledger (<userDir>/ledger.jsonl); nothing is sent anywhere
   diff2demo --version
 
 Options (override diff2demo.config.json)

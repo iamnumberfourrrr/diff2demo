@@ -16,7 +16,7 @@ To build:
 | `wasm-opt` (binaryen) | shrinks the UI's wasm (`SKIP_WASM_OPT=1` skips it) | `brew install binaryen` / `apt install binaryen` |
 | `gzip`, `git`, `curl` | the UI is embedded gzipped; tests and runtime use git and curl | system |
 
-No Node or npm is needed anywhere in the build. The TypeScript in `packages/` is the old implementation; it is the behavioural spec until it is deleted and is not part of the Rust build.
+No Node or npm is needed anywhere. The old TypeScript implementation was deleted at the v1.0 cut; it is preserved at the git tag `ts-final` (`git show ts-final:packages/core/src/change.ts`), which is where the "Port of `packages/…`" comments in the crates point.
 
 To run what you built (the Demo path), see `diff2demo doctor`: ffmpeg, a Chrome, `espeak-ng` plus the Kokoro runtime for the default voice, a planner key or the `claude` CLI. `diff2demo setup` downloads ffmpeg, Chrome for Testing and the Kokoro pieces into the user directory.
 
@@ -60,7 +60,7 @@ Environment the tests read:
 
 | Variable | Used for |
 |---|---|
-| `DIFF2DEMO_FFMPEG` | the ffmpeg binary (otherwise `<user dir>/bin/ffmpeg`, then `ffmpeg` on PATH). For example the one from the old build: `node_modules/ffmpeg-static/ffmpeg` |
+| `DIFF2DEMO_FFMPEG` | the ffmpeg binary (otherwise `<user dir>/bin/ffmpeg` from `diff2demo setup --only ffmpeg`, then `ffmpeg` on PATH) |
 | `DIFF2DEMO_CHROME` | the Chrome for browser tests (otherwise: Chrome for Testing from `setup`, a Playwright cache build, `/Applications/Google Chrome.app`, then `chrome`/`chromium` on PATH) |
 | `DIFF2DEMO_HOME` | the user directory (default `~/.config/diff2demo`); point it at a temp folder to keep tests off your real Demos, Auth Profiles and models |
 | `ORT_DYLIB_PATH` | a specific ONNX Runtime library for Kokoro |
@@ -68,7 +68,7 @@ Environment the tests read:
 How the suites are organised:
 
 - **Pure crates** (`d2d-types`, `d2d-http`, `d2d-api`, `d2d-ai`, `d2d-setup`, `diff2demo`'s `args` and `doctor`): no browser or ffmpeg. `d2d-ai` builds temporary git repositories and fake planner servers/`claude` scripts; `d2d-http` talks to its own server on port 0.
-- **Media** (`d2d-media`): integration tests use real ffmpeg (`DIFF2DEMO_FFMPEG`) with generated clips.
+- **Media** (`d2d-media`): integration tests use real ffmpeg (resolved as the product does, see above) with generated clips, and skip with a note when there is none.
 - **Browser crates** (`d2d-cdp`, `d2d-live`, `d2d-run`): launch a real headless Chrome against small pages served by the tests; `d2d-live` and `d2d-run` also start `examples/demo-app` (`cargo build -p demo-app` first). Each test binary serialises its Chrome-launching tests behind a lock, because many concurrent Chromes made connections drop on a 16 GB machine. Cargo runs test binaries one after another, so `cargo test -p <crate>` is stable; running several browser crates' tests at the same moment is not. The tests print a note and skip when Chrome, ffmpeg or the demo-app binary is missing.
 - **Studio server** (`d2d-studio`): integration tests run the real HTTP server against a scripted `FakeEngine` (the dev-dependency turns on the `testing` feature by itself).
 - **Kokoro** (`d2d-kokoro`): unit tests always run; the synthesis test needs the ONNX Runtime library, the model, `espeak-ng` and a `DIFF2DEMO_HOME` that holds them, and skips with a printed reason otherwise.
@@ -92,21 +92,35 @@ The render writes `demo.mp4`, `.srt`, `.preview.gif`, `.guide.md` + `.guide/`, `
 2. Commit, then tag and push: `git tag v0.4.0 && git push origin v0.4.0`.
 3. `.github/workflows/rust.yml` does the rest on a `v*` tag:
    - `ui` job: builds `crates/d2d-ui/dist` once (the wasm is platform independent) and uploads it as an artifact.
-   - `test` job: `cargo test --workspace --exclude d2d-ui --exclude demo-app` on linux x64, linux arm64, macOS arm64 and macOS x64, with the UI artifact in place.
-   - `release` job: on each of the four platforms, `cargo build --release -p diff2demo`, runs `--version` and `doctor --json`, copies the binary to `diff2demo-<platform>` (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`), writes a `.sha256` next to it and attaches both to the GitHub Release.
+   - `test` job: `cargo test --workspace --exclude d2d-ui --exclude demo-app` on linux x64, linux arm64, macOS arm64 and macOS x64, with the UI artifact, ffmpeg and the demo-app in place.
+   - `smoke` job: on each of the four platforms, `cargo build --release -p diff2demo -p demo-app`, then `scripts/smoke.sh` in a fresh user directory (`setup --yes`, `doctor`, the embedded Studio UI, a full Kokoro render of `examples/demo-app/smoke.plan.json`, `stats`). It writes `metrics-<platform>.json` (binary size, render wall time per Demo minute); on a tag, `scripts/compare-metrics.sh` prints the change against the previous release and warns above 10 %. It also runs weekly, because Chrome and the pinned downloads drift without a commit of ours.
+   - `release` job (tags only): attaches `diff2demo-<platform>` (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`), its `.sha256` and the metrics file to the GitHub Release.
 4. To release by hand: `scripts/release.sh` on each platform, then attach `target/release/diff2demo` renamed as above plus its SHA-256.
 
-Installing a release: download `diff2demo-<platform>`, `chmod +x`, put it on `PATH` as `diff2demo`, verify the checksum, then run `diff2demo setup` and `diff2demo doctor`. The release is a private repository's asset until the project goes public, so download with `gh release download <tag> --repo <owner>/diff2demo -p 'diff2demo-<platform>*'`.
+Installing a release: `install.sh` (repository root) downloads `diff2demo-<platform>` and its checksum, verifies it, installs to `~/.local/bin` and runs `setup` and `doctor`. While the repository is private, set `GITHUB_TOKEN` or sign in with `gh`; once it is public no token is needed.
 
 macOS notes: the linker ad-hoc signs Apple-silicon binaries, which is enough to run them. There is no Developer ID signing or notarization (deferred to the public release); a binary downloaded with a browser carries the quarantine flag (`xattr -d com.apple.quarantine diff2demo`), one downloaded with `gh` or `curl` does not.
 
 What a release does **not** contain, by design: ffmpeg, a Chrome, the ONNX Runtime and Kokoro model, `espeak-ng`. `diff2demo setup` fetches the first four into the user directory (`bin/ffmpeg`, `browsers/`, `runtime/onnxruntime/`, `models/`); `espeak-ng`, `git` and `curl` come from the system package manager.
 
-## Not yet verified
+## Verification status
 
-- The GitHub Actions workflow and `scripts/release.sh` have not been run.
-- Nothing was built or tested on Linux or on macOS x86_64. The pinned ONNX Runtime archives for those platforms were never downloaded, and the Kokoro FFI's `libdl` link attribute was only exercised on macOS arm64.
-- The final release binary with the UI embedded has no measured size yet.
-- Not every Studio screen was driven end to end in a browser against the Rust server: the UI was checked against the old Node server and mock servers during porting. Film and Render from the Studio UI, Teach and Replay were not exercised in the browser.
-- Combobox rendering in the page snapshot (`d2d-cdp`) is not verified against a reference.
-- Verified by hand with the Rust binary: `doctor`, `setup` (voice and ffmpeg), `plan --brief` with the `claude` planner, and `render --plan` producing mp4, srt, gif, guide and report with the Kokoro voice against `examples/demo-app`. The Studio server started and listed the existing projects and Demos from a copy of the old Studio's data.
+As of 2026-11-20, on **macOS arm64 only**.
+
+**Run and passing:**
+
+- `cargo test --workspace --exclude d2d-ui --exclude demo-app`, `cargo test -p d2d-ui`, `cargo check -p d2d-ui --target wasm32-unknown-unknown`.
+- `scripts/release.sh`: the release binary with the UI embedded is 2,001,360 bytes.
+- `scripts/smoke.sh` on that binary, with a copy of a populated user directory: `doctor`, the embedded UI served, a full Kokoro render of `examples/demo-app/smoke.plan.json` (8 Steps, 68.6 s Demo in 145 s), `stats`.
+- The Studio, driven in a real browser against the Rust server: Blank Demo, Live Page, hand sign-in, Auth Profile, Start Point, Teach, the off-the-Plan banner, Draft Narration, Plan from a Brief, Film every Step and one Step, Render, Outputs, Pick, Replay, and accepting a Repair.
+- A hosted planner (OpenRouter) and the `claude` CLI planner, live.
+- `install.sh` against a local server: install, checksum mismatch (nothing installed), missing asset.
+
+**Not verified:**
+
+- The GitHub Actions workflow has never run. The `macos-15-intel` runner label is a guess; if it does not exist, drop `darwin-x64`.
+- Anything on Linux or macOS x86_64. The pinned ONNX Runtime archives for those platforms were never downloaded, and the Kokoro FFI's `libdl` link attribute was only exercised on macOS arm64.
+- `setup --yes` from an empty user directory (the smoke test reused downloaded pieces) and `install.sh` against a real release.
+- Studio: planning from commits, the Storyboard tab, rejecting a Repair, the login window, the git controls, cancelling a job.
+- The Anthropic and OpenAI-compatible planners against a live API (wire format only).
+- Combobox rendering in the page snapshot (`d2d-cdp`) against a reference.

@@ -16,14 +16,18 @@ Vocabulary: [GLOSSARY.md](GLOSSARY.md). Charter: [docs/CHARTER.md](docs/CHARTER.
 
 ## Install
 
-One native binary (`diff2demo`, about 1 MB for the CLI; the Studio's web UI adds a few hundred KB), macOS or Linux (Windows through WSL). It carries no runtime: the pieces that are not ours are fetched once, or found on your machine.
+One native binary (`diff2demo`, about 2 MB with the Studio's web UI), macOS or Linux (Windows through WSL). It carries no runtime: the pieces that are not ours are fetched once, or found on your machine.
 
 ```bash
-cargo build --release -p diff2demo      # or download the release asset for your platform
+curl -fsSL https://raw.githubusercontent.com/iamnumberfourrrr/diff2demo/main/install.sh | sh   # checksum-verified; runs setup and doctor
+# or build it yourself:
+scripts/release.sh                      # Studio UI + target/release/diff2demo
 install -m755 target/release/diff2demo ~/.local/bin/
 diff2demo setup                         # downloads what is missing (asks first)
 diff2demo doctor                        # checks every prerequisite of your Demo path
 ```
+
+Until the repository is public, `install.sh` needs `GITHUB_TOKEN` or a signed-in `gh`.
 
 | Needs | Where it comes from |
 |---|---|
@@ -60,6 +64,7 @@ Takes are kept in `<out>.takes/`. The next `render --plan` films only the Steps 
 | `diff2demo plan --brief "Sign in and export a report"` | plan from a Brief: the planner reads the Target App's start page as it is now; no Change, no git needed |
 | `diff2demo render --plan f.plan.json [--retake 2,5]` | film the Steps without a current Take, then write the Demo; no planning |
 | `diff2demo auth login <profile>` | sign in once in a visible browser; reuse with `--profile <profile>` |
+| `diff2demo stats` | the share of Demos publishable with at most one edit, Repair recovery, filming and render time, per planner: read from `<userDir>/ledger.jsonl`, a local file nothing leaves (`--json` for scripts) |
 
 Typical loop: `plan`, edit the JSON, `render --plan`, edit a Step, `render --plan` again (only that Step is filmed).
 

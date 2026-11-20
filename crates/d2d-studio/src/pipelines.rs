@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use d2d_api::{
     ClipInfo, DemoId, DemoState, Plan, ProjectId, RecordRunView, RepairProposal, RunFailure, ServerEvent, SetupStatus,
@@ -20,6 +20,7 @@ use d2d_media::{Clip, Failure, RecordReport, Recording, render_report};
 use d2d_types::config::{
     BrowserConfig, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, DEFAULT_VIEWPORT, ProjectConfig, VoiceConfig,
 };
+use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, load_baseline};
 use d2d_types::util::{Cancel, Log};
 use d2d_types::error::Ctx;
 use d2d_types::{Error, Result};
@@ -103,6 +104,20 @@ impl DemoRef {
         let dir = demo_dir(&pid, &did);
         DemoRef { env, pid, did, repo, dir }
     }
+}
+
+/// Where the planner's own Plan is kept for this Demo.
+fn baseline_file(r: &DemoRef) -> PathBuf {
+    r.dir.join("planned.json")
+}
+
+/// A ledger line for a job of this Demo that started at `started`. The planner is the one that wrote the Plan.
+fn ledger_entry(r: &DemoRef, kind: Kind, outcome: Outcome, plan: &Plan, started: Instant) -> Entry {
+    let mut e = Entry::new(kind, outcome, "studio", &r.did);
+    e.provider = load_baseline(&baseline_file(r)).map(|b| b.provider);
+    e.steps = plan.steps.len() as u32;
+    e.wall_ms = Some(started.elapsed().as_millis() as u64);
+    e
 }
 
 /// How a job body ends early. `Kept` leaves the Demo in the state the body set and fails the job with its message
@@ -237,6 +252,15 @@ fn plan_body(r: &DemoRef, ctx: &JobCtx, source: &PlanSource, hint: Option<&str>)
     };
     ctx.check()?;
     save_plan(&r.dir, &planned.plan)?;
+    // The planner's own Plan is kept beside the Demo so `stats` can count the edits made before it was rendered.
+    let baseline = Baseline { provider: planned.planner.clone(), plan: planned.plan.clone() };
+    if let Err(e) = ledger::save_baseline(&baseline_file(r), &baseline) {
+        ctx.log(&format!("Could not keep the planner's Plan for `stats`: {e}"));
+    }
+    let mut entry = Entry::new(Kind::Plan, Outcome::Planned, "studio", &r.did);
+    entry.provider = Some(planned.planner.clone());
+    entry.steps = planned.plan.steps.len() as u32;
+    ledger::record(&entry);
     let mut meta = read_meta(&r.dir)?;
     meta.title = planned.plan.title.clone();
     write_meta(&r.dir, &meta)?;
@@ -287,9 +311,13 @@ fn record_body(r: &DemoRef, ctx: &JobCtx, steps: &[usize]) -> std::result::Resul
     write_meta(&r.dir, &meta)?;
     announce(&r.env, &r.pid, &r.repo, &r.dir)?;
 
+    let started = Instant::now();
     match record_films(r, ctx, &c, &s, &mut plan, steps, &fresh) {
         Ok(report) => {
             // The run's outcome is on the Demo whether or not it passed; a failed run ends the job with its reason.
+            let mut entry = ledger_entry(r, Kind::Film, if report.passed { Outcome::Rendered } else { Outcome::Failed }, &plan, started);
+            report.note_in(&mut entry);
+            ledger::record(&entry);
             let mut v = current_run(r, &fresh)?;
             v.passed = Some(report.passed);
             v.fingerprint_fixes = report.fingerprint_fixes.clone();
@@ -314,6 +342,7 @@ fn record_body(r: &DemoRef, ctx: &JobCtx, steps: &[usize]) -> std::result::Resul
             Ok(())
         }
         Err(e) if crate::engine::is_cancelled(&e) => {
+            ledger::record(&ledger_entry(r, Kind::Film, Outcome::Abandoned, &plan, started));
             let mut m = read_meta(&r.dir)?;
             m.state = DemoState::Draft;
             if let Some(run) = m.run.as_mut() {
@@ -323,7 +352,10 @@ fn record_body(r: &DemoRef, ctx: &JobCtx, steps: &[usize]) -> std::result::Resul
             announce(&r.env, &r.pid, &r.repo, &r.dir)?;
             Err(Stop::Kept("Cancelled".to_string()))
         }
-        Err(e) => Err(e.into()),
+        Err(e) => {
+            ledger::record(&ledger_entry(r, Kind::Film, Outcome::Failed, &plan, started));
+            Err(e.into())
+        }
     }
 }
 
@@ -600,9 +632,21 @@ fn render_body(r: &DemoRef, ctx: &JobCtx) -> std::result::Result<(), Stop> {
     let signature = takes_signature(&takes_of(&r.dir, &plan)?);
     let work = std::env::temp_dir().join(format!("diff2demo-studio-{}", random_hex(8)?));
     fs::create_dir_all(&work).ctx("creating the work folder")?;
+    let started = Instant::now();
     let result = render_into(r, ctx, &plan, &clips, &signature, &work);
     // The work folder is removed whatever happened; the first failure is the one reported.
     let removed = fs::remove_dir_all(&work).ctx("removing the work folder");
+    let outcome = if result.is_err() || removed.is_err() {
+        if ctx.cancel().is_cancelled() { Outcome::Abandoned } else { Outcome::Failed }
+    } else {
+        Outcome::Rendered
+    };
+    let mut e = ledger_entry(r, Kind::Render, outcome, &plan, started);
+    if outcome == Outcome::Rendered {
+        e.demo_ms = read_meta(&r.dir).ok().and_then(|m| m.timeline).and_then(|t| t.last().map(|x| (x.end * 1000.0) as u64));
+        e.edited_steps = load_baseline(&baseline_file(r)).map(|b| ledger::edited_steps(&b.plan, &plan));
+    }
+    ledger::record(&e);
     result?;
     removed?;
     announce(&r.env, &r.pid, &r.repo, &r.dir)?;

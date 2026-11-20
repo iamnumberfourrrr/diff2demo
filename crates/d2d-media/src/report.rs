@@ -43,6 +43,22 @@ pub struct RecordReport {
     pub repair_error: Option<String>,
 }
 
+impl RecordReport {
+    /// What the run adds to the run ledger: the Steps that failed and needed a Repair, how many of those were
+    /// filmed after an accepted one, and the Step that stopped the run. A Step counts once however many
+    /// attempts it took.
+    pub fn note_in(&self, e: &mut d2d_types::ledger::Entry) {
+        use std::collections::BTreeSet;
+        let failed_at = self.failure.as_ref().map(|f| f.step);
+        let mut needed: BTreeSet<i64> = self.repairs.iter().map(|r| r.step).collect();
+        needed.extend(failed_at);
+        let recovered = self.repairs.iter().filter(|r| r.accepted && Some(r.step) != failed_at).map(|r| r.step).collect::<BTreeSet<_>>();
+        e.repair_needed = needed.len() as u32;
+        e.repair_recovered = recovered.len() as u32;
+        e.failed_step = failed_at;
+    }
+}
+
 fn where_(step: i64) -> String {
     if step < 0 { "Setup".into() } else { format!("Step {}", step + 1) }
 }
@@ -179,5 +195,23 @@ mod tests {
     fn serializes_like_the_typescript_report() {
         let r = RecordReport { passed: true, ..Default::default() };
         assert_eq!(serde_json::to_value(&r).unwrap(), json!({"passed": true, "filmed": [], "fingerprintFixes": [], "repairs": []}));
+    }
+
+    #[test]
+    fn the_ledger_counts_each_failing_step_once_and_recovered_only_where_filming_went_on() {
+        let repair = |step: i64, accepted: bool| RepairRecord { step, before: json!({}), after: json!({}), accepted };
+        let r = RecordReport {
+            // Step 1 was repaired twice (a second attempt after the first failed); step 2 once; step 3 is the one that stopped the run.
+            repairs: vec![repair(1, true), repair(1, true), repair(2, true), repair(3, true), repair(3, false)],
+            failure: Some(Failure { step: 3, action: 0, error: "e".into(), url: "u".into(), observation: String::new() }),
+            ..Default::default()
+        };
+        let mut e = d2d_types::ledger::Entry::default();
+        r.note_in(&mut e);
+        assert_eq!((e.repair_needed, e.repair_recovered, e.failed_step), (3, 2, Some(3)));
+
+        let mut none = d2d_types::ledger::Entry::default();
+        RecordReport { passed: true, ..Default::default() }.note_in(&mut none);
+        assert_eq!((none.repair_needed, none.repair_recovered, none.failed_step), (0, 0, None));
     }
 }

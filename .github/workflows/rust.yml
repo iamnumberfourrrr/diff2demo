@@ -4,6 +4,10 @@ on:
     branches: [main, rust-rewrite]
     tags: ['v*']
   pull_request:
+  # Chrome and the pinned downloads drift without any commit of ours: run the smoke test on a schedule too.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,39 +28,79 @@ jobs:
   test:
     needs: ui
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-13]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: ui-dist, path: crates/d2d-ui/dist }
+      # Without ffmpeg the media tests skip themselves with a note; install it so they run. The browser tests use the
+      # runner's Chrome and the demo-app binary.
+      - name: ffmpeg
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y ffmpeg; else brew install ffmpeg; fi
+      - run: cargo build -p demo-app
       - run: cargo test --workspace --exclude d2d-ui --exclude demo-app
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+  # Builds the release binary on each platform and runs scripts/smoke.sh on it in a fresh user directory:
+  # `setup --yes`, `doctor`, the Studio UI served from the binary, a full render with the Kokoro voice, `stats`.
+  # It writes metrics.json (binary size, render wall time per Demo minute), which a tag attaches to the release.
+  smoke:
+    needs: ui
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: ubuntu-latest, name: linux-x64 }
           - { os: ubuntu-24.04-arm, name: linux-arm64 }
           - { os: macos-14, name: darwin-arm64 }
-          - { os: macos-13, name: darwin-x64 }
+          - { os: macos-15-intel, name: darwin-x64 }
     runs-on: ${{ matrix.os }}
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: ui-dist, path: crates/d2d-ui/dist }
-      - run: cargo build --release -p diff2demo
-      - name: Smoke test
+      - name: espeak-ng (the default voice's phonemizer)
         run: |
-          target/release/diff2demo --version
-          target/release/diff2demo doctor --json || true
-      - run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y espeak-ng; else brew install espeak-ng; fi
+      - run: cargo build --release -p diff2demo -p demo-app
+      - name: Smoke test
+        run: scripts/smoke.sh target/release/diff2demo target/release/demo-app metrics-${{ matrix.name }}.json
+      - name: Compare with the previous release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          prev=$(gh release list --limit 5 --json tagName -q '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -1 || true)
+          if [ -n "$prev" ] && gh release download "$prev" -p "metrics-${{ matrix.name }}.json" -O prev.json 2> /dev/null; then
+            { echo "### ${{ matrix.name }} against $prev"; echo '```'; scripts/compare-metrics.sh prev.json metrics-${{ matrix.name }}.json; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No earlier release has metrics for ${{ matrix.name }}; this one is the baseline."
+          fi
+      - name: Assets
+        run: |
           cp target/release/diff2demo diff2demo-${{ matrix.name }}
           shasum -a 256 diff2demo-${{ matrix.name }} > diff2demo-${{ matrix.name }}.sha256
           ls -l diff2demo-${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: |
+            diff2demo-${{ matrix.name }}
+            diff2demo-${{ matrix.name }}.sha256
+            metrics-${{ matrix.name }}.json
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, smoke]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: release-*, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
-        with: { files: 'diff2demo-${{ matrix.name }}*' }
+        with:
+          files: |
+            diff2demo-*
+            metrics-*.json

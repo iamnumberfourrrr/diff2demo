@@ -7,6 +7,7 @@
 pub mod config;
 pub mod error;
 pub mod http;
+pub mod ledger;
 pub mod plan;
 pub mod user;
 pub mod util;

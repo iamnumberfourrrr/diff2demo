@@ -7,16 +7,15 @@ A small signed-in web app with no dependencies. Its pages refuse to be framed (`
 Once, from the diff2demo repository root:
 
 ```bash
-npm install
-npx playwright install chromium
-npm run build -w packages/studio      # the Studio's web UI
+scripts/release.sh              # builds the Studio UI and target/release/diff2demo
+cargo build --release -p demo-app
+target/release/diff2demo setup  # Chrome, ffmpeg and the voice, downloaded once
 ```
 
 Then, from the repository root:
 
 ```bash
-node packages/cli/src/cli.ts studio examples/demo-app
-# or, after `npm link -w packages/cli`:  diff2demo studio examples/demo-app
+target/release/diff2demo studio examples/demo-app
 ```
 
 1. The Studio opens at `http://127.0.0.1:4545/` with the **demo-app** Project already registered and configured (`diff2demo.config.json` here).

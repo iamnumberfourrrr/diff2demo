@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "title": "Acme Tasks tour",
+  "startPath": "/tasks",
+  "setup": [
+    { "action": "goto", "path": "/login" },
+    { "action": "fill", "selector": "input[name=\"email\"]", "value": "reader@acme.test" },
+    { "action": "fill", "selector": "input[name=\"password\"]", "value": "any" },
+    { "action": "click", "selector": "button[type=\"submit\"]" }
+  ],
+  "steps": [
+    {
+      "narration": "This is the task list in Acme Tasks. Every open task sits in one column, with the newest at the top, so you can see what needs doing at a glance.",
+      "actions": [{ "action": "goto", "path": "/tasks" }, { "action": "highlight", "selector": "#list" }]
+    },
+    {
+      "narration": "Type a few letters into the search box and the list narrows as you type. Here we look for anything about the word bug.",
+      "actions": [{ "action": "fill", "selector": "#q", "value": "bug" }]
+    },
+    {
+      "narration": "The status menu filters by progress. Choosing To do keeps only the tasks that nobody has started yet.",
+      "actions": [{ "action": "select", "selector": "#status", "value": "todo" }]
+    },
+    {
+      "narration": "When the list looks right, run the report. It counts how many tasks are open and how many there are in total.",
+      "actions": [{ "action": "click", "selector": "#run" }, { "action": "wait", "seconds": 3, "cut": true }]
+    },
+    {
+      "narration": "The board shows the same work as cards in columns, one column for each stage, which is easier to read in a stand up.",
+      "actions": [{ "action": "goto", "path": "/board" }]
+    },
+    {
+      "narration": "Settings holds the profile and the notification choices. Each section saves on its own, so a change in one never touches the other.",
+      "actions": [{ "action": "goto", "path": "/settings" }]
+    },
+    {
+      "narration": "And the changelog lists every release, newest first. Scroll to the end to see where the product began.",
+      "actions": [{ "action": "goto", "path": "/changelog" }, { "action": "scroll", "by": 600 }]
+    },
+    {
+      "narration": "That was the whole tour: search, filter, report, board, settings and changelog. Thanks for watching, and see you in the next release.",
+      "actions": [{ "action": "goto", "path": "/tasks" }]
+    }
+  ]
+}

@@ -20,7 +20,7 @@ Owner's view of where the product goes and why. Vocabulary: [GLOSSARY.md](../GLO
 Four properties, each one a decision already taken. Each is a reason to say no to a feature that erodes it.
 
 1. **Local.** Code, credentials, Takes and Demos never leave the machine; the only network calls are the planner and voice providers the author chose ([ADR 0003](./adr/0003-local-studio-no-hosted-service.md), no telemetry). Teams that cannot send an unreleased UI to a SaaS can use us.
-2. **Small and boring to install.** One executable (1.95 MB with the Studio UI; the Node build was 101 MB). Size is a feature the competition cannot copy without a rewrite, and it is what makes "install it in CI in two seconds" and "ship it to every laptop" real ([ADR 0012](./adr/0012-rewrite-in-rust-for-the-smallest-binary.md)).
+2. **Small and boring to install.** One executable (2.0 MB with the Studio UI: 2,001,360 bytes on 2026-11-20; the Node build was 101 MB). Size is a feature the competition cannot copy without a rewrite, and it is what makes "install it in CI in two seconds" and "ship it to every laptop" real ([ADR 0012](./adr/0012-rewrite-in-rust-for-the-smallest-binary.md)).
 3. **Honest output.** A Step that cannot be filmed produces no Demo and a report, never a Demo that narrates a frozen screen ([ADR 0005](./adr/0005-rehearsal-gates-recording.md), [0008](./adr/0008-steps-filmed-one-take-each.md)). Repair and Fingerprints make that bar reachable.
 4. **Editable at the Step.** One Take per Step means a wrong sentence costs one Step's filming, not the whole video. The Plan is a committed, reviewable file.
 
@@ -28,29 +28,31 @@ Four properties, each one a decision already taken. Each is a reason to say no t
 
 Hosted service · telemetry · native desktop, mobile or terminal surfaces · timeline video editing · native Windows · preview-deployment Target Apps. These stay out of scope until this charter is revised. The most tempting one is a hosted tier; it breaks properties 1 and 2 and would need its own product.
 
-## Where we are (2026-11)
+## Where we are (2026-11-20)
 
 | Area | State | Evidence gap |
 |---|---|---|
-| Engine, Takes, Repair, outputs | Rust rewrite on branch `rust-rewrite`; CLI, Studio server, wasm UI, Kokoro voice, CDP recorder, `doctor`, `setup`, `voices`, `planner` | End-to-end verified by hand on macOS arm64 against `examples/demo-app` only |
-| Studio (Film, Render, Teach, Replay, Pick) | Ported | Never exercised in a browser against the Rust server |
-| Planner providers | claude-code run live; Anthropic, OpenAI-compatible, OpenRouter verified on the wire only | No valid hosted key has run a real plan |
-| Release pipeline, CI, `install.sh` | Written | Never run |
+| Engine, Takes, Repair, outputs | Rust rewrite on branch `rust-rewrite`; CLI, Studio server, wasm UI, Kokoro voice, CDP recorder, `doctor`, `setup`, `voices`, `planner`, `stats`. Workspace tests pass | Verified on macOS arm64 against `examples/demo-app` only |
+| Studio (Film, Render, Teach, Replay, Pick, Repair) | Driven in a real browser against the Rust server (criterion 1 above) | From commits, Storyboard, Repair reject, Studio login window, git controls |
+| Planner providers | claude-code and OpenRouter run live; Anthropic and OpenAI-compatible verified on the wire only | No retry on a transient upstream error (one OpenRouter 404 in five runs) |
+| Release pipeline, CI, `install.sh` | Written; `install.sh` tested against a local server (install, checksum mismatch, missing asset); `scripts/smoke.sh` passes on macOS arm64 | No Actions run; no real release downloaded |
 | Platforms | macOS arm64 | Linux x64/arm64, macOS x64 unverified |
-| Old TypeScript | Still in the tree as the behavioural spec | Must be deleted for the rewrite to be done |
-| North star | Defined | **Not measured.** There is no run history, so we cannot say whether the product works better this month than last |
+| Old TypeScript | Deleted from the tree; tag `ts-final` | Tag is local until pushed |
+| North star | **Measurable**: `diff2demo stats` | Two Demos in the ledger, both mine: no claim about the product yet. First real number needs the 30-Demo dataset of the v2.0 gate |
+| Speed | 2.1× the Demo's length (68.6 s Demo, 145 s wall) | Above the 1.5× target and the 2× plateau signal |
 
-The product is feature-complete for its first audience and unproven in three ways: on other platforms, with other planners, and against the north star. The next quarter is about proof, not features.
+The product is feature-complete for its first audience, runs end to end on one platform, and can now measure itself. It is still unproven on other platforms, with other planners, and against the north star at any sample size. The next quarter is about proof and speed, not features.
 
 ## North star, made measurable
 
-*Share of Demos publishable with at most one manual edit.* Today it is judged by eye. Proposal, no telemetry needed:
+*Share of Demos publishable with at most one manual edit.* Measured from a local file, no telemetry:
 
-- Keep a **local run ledger** in `<userDir>` (append-only JSONL, one line per `plan`/`render`): provider, Step count, Repairs, Steps the author edited between the planned Plan and the one finally rendered, filming time, outcome (rendered, failed Step N, abandoned).
-- `diff2demo stats` prints the north star and its parts from that file. The author can paste the output into an issue if they choose. Nothing is sent anywhere.
-- A Demo counts as *publishable* when it rendered and ≤ 1 Step differs from the planner's Plan. Edit distance is a proxy for "the author still thought it was good enough to ship", and is the only version that can be computed without asking anyone.
+- A **local run ledger** in `<userDir>/ledger.jsonl` (append-only JSONL, one line per plan, film or render run): provider, Step count, Steps that needed a Repair and how many were filmed after one, `editedSteps`, filming and wall time, Demo length, outcome (`rendered`, `failed` with the Step, `abandoned`).
+- `diff2demo stats` prints the north star and its parts from that file; `--json` for scripts. The author can paste the output into an issue if they choose. Nothing is sent anywhere.
+- `editedSteps` is the number of Steps that differ between the planner's own Plan (kept beside the Demo as `planned.json`, or `<out>.planned.json` for the CLI) and the Plan finally rendered: the larger Plan's length minus the longest run of identical Steps they share, Fingerprints ignored. A reworded, inserted or deleted Step each counts 1. **Accepted Repairs count as edits** unless the Repair restores the planned text, which is the honest reading: a Demo that needed a Repair did not come out right the first time. A Demo is *publishable* when it rendered and `editedSteps` ≤ 1; Demos with no planner's Plan (Blank, hand-written) are left out of the denominator. The latest render of each Demo is the one counted.
+- Studio filming time includes the author's waiting on a Repair decision, so the ledger keeps `wallMs` for those runs and leaves `filmingMs` to the CLI.
 
-Target: ≥ 60 % of rendered Demos at ≤ 1 edit on the dogfood set by v1.0; ≥ 80 % for the public release (v2.0). These are starting guesses; set them after two weeks of ledger data and write the real numbers here. The ledger also records filming time and binary size so performance (decision 4) is measured by the same file.
+Target: ≥ 60 % of rendered Demos at ≤ 1 edit on the dogfood set by v1.0; ≥ 80 % for the public release (v2.0). These are starting guesses; set them after two weeks of ledger data and write the real numbers here. The ledger records filming time and Demo length; `scripts/smoke.sh` records binary size and render pace per release in `metrics.json`, so performance (decision 4) is measured by the same two files.
 
 ## Greatness bar
 
@@ -58,9 +60,9 @@ Target: ≥ 60 % of rendered Demos at ≤ 1 edit on the dogfood set by v1.0; ≥
 
 | Claim | Measure | Today | Bar |
 |---|---|---|---|
-| **Zero-edit is the common case** | Share of rendered Demos with 0 Steps changed from the planner's Plan | Unmeasured | ≥ 50 % at v2.0, ≥ 70 % later; ≤ 1 edit stays the publish gate |
-| **Faster than the diff** | Wall time from `diff2demo <PR>` to a rendered Demo, 5-Step change | Unmeasured | ≤ 3 min on an M-series Mac; render ≤ 1.5× Demo length |
-| **Install is instant** | `install.sh` to first `doctor` pass, clean Linux and macOS | Unrun | ≤ 10 s plus `setup` downloads with progress |
+| **Zero-edit is the common case** | Share of rendered Demos with 0 Steps changed from the planner's Plan | Measured by `stats`; n = 1 so far (not a result) | ≥ 50 % at v2.0, ≥ 70 % later; ≤ 1 edit stays the publish gate |
+| **Faster than the diff** | Wall time from `diff2demo <PR>` to a rendered Demo, 5-Step change | Render of a 68.6 s Demo: 145 s (2.1× its length); PR input not built | ≤ 3 min on an M-series Mac; render ≤ 1.5× Demo length |
+| **Install is instant** | `install.sh` to first `doctor` pass, clean Linux and macOS | Script tested against a local server; no real release, no clean machine | ≤ 10 s plus `setup` downloads with progress |
 | **Stranger success** | Non-engineers reaching a rendered Demo unaided | Untested | 5 of 5 |
 | **Demos stay true** | A Demo re-filmed after a new push re-films only Steps whose Fingerprint changed | Not built | ≥ 80 % of Steps reused on a typical follow-up commit |
 | **Never lies** | Demos shipped that narrate a frozen or wrong screen | Gated by rehearsal | 0, tracked as a ledger field, any occurrence is a release blocker |
@@ -76,15 +78,17 @@ Order of work does not change: v1.0 proof first. These two start only after the 
 
 ### Now: v1.0, the Rust release (finish what the goal promised)
 
-Exit criteria, all required:
+Exit criteria, all required. Status as of 2026-11-20, macOS arm64:
 
-1. **Parity proven.** The Rust build passes the dogfood checks the ROADMAP lists for M1–M2.2 on `sample-app` and on the Studio itself, driven by a real browser, including Film, Render, Teach, Replay, Pick and Repair.
-2. **Three platforms green in CI.** `darwin-arm64`, `linux-x64`, `linux-arm64` run the release smoke test; `darwin-x64` if a runner is available, otherwise declared unsupported in the README.
-3. **TypeScript deleted.** `packages/*`, `package.json`, `package-lock.json`, `tsconfig.json`, `node_modules` references. No second implementation.
-4. **Size and speed recorded.** Every release records binary size and render time per Demo minute; CI reports the change from the last release (tracked budget, [decision 4](#decisions-taken-owner-2026-11-18)). First baseline: 1.95 MB, render time to be measured.
-5. **First hosted planner run live.** One real Anthropic or OpenRouter plan before we claim "planner seam" in the README. `diff2demo planner` already tests with a real request.
-6. **Run ledger and `stats`** (approved), so the numbers on this page start accumulating at v1.0.
-7. **ROADMAP corrected.** Its *Release* section still describes a 101 MB Bun binary and a voice pack; ADR 0011 and 0012 supersede that.
+| # | Criterion | Status | Evidence / what is left |
+|---|---|---|---|
+| 1 | **Parity proven.** The Rust build passes the dogfood checks the ROADMAP lists for M1–M2.2, driven by a real browser, including Film, Render, Teach, Replay, Pick and Repair | **Mostly done** | `diff2demo studio` served the embedded wasm UI to a real browser against `examples/demo-app`: Blank Demo, Live Page with a hand sign-in, Auth Profile save, Start Point, Teach (goto, click, wait-until, Enter), the off-the-Plan banner (*Add "Go to /" first*, *Replay to here*), Draft Narration (claude-code), Plan from a Brief (OpenRouter), Film every Step, Film 1 Step after a Narration edit, Render, Outputs (valid 1920×1080 H.264 + AAC MP4), Pick, Replay, and a Repair (a stale selector, the planner proposed the right one, accepted, filmed). **Not driven in a browser:** From commits planning, Storyboard, rejecting a Repair, signing in through the Studio's login window, the git controls, cancelling a job. Linux and macOS x64 not run |
+| 2 | **Three platforms green in CI** | **Written, not run** | `.github/workflows/rust.yml` now builds each platform, runs `scripts/smoke.sh` in a fresh user directory, and attaches the binary, checksum and `metrics-<platform>.json`; the smoke test passes on macOS arm64 with a copy of a populated user directory (a clean-machine `setup --yes` was not run). No Actions run has happened; the `macos-15-intel` runner label is unconfirmed. If it does not exist, declare `darwin-x64` unsupported |
+| 3 | **TypeScript deleted** | **Done** | `packages/`, `package.json`, `package-lock.json`, `tsconfig.json` and the old JS demo app removed from the tree; preserved at git tag `ts-final` (local; push it with the branch). Untracked build leftovers (`node_modules/`, `packages/studio/dist`, `packages/studio/.impeccable`) are still on the author's disk |
+| 4 | **Size and speed recorded** | **Done (baseline)** | Binary 2,001,360 bytes with the ledger (1,967,888 before it; +33,472, 1.7 %). Render: a 68.6 s Demo took 145.2 s wall (filming 101.8 s), 2.1× its length, 127 s per Demo minute. That is above the 2× plateau signal of bet 6, so profiling comes before any feature in that bet |
+| 5 | **First hosted planner run live** | **Done, with a finding** | OpenRouter (default model `meta/muse-spark-1.3-contributor`) planned a 4-Step Demo from a Brief and proposed a correct Repair, both in the Studio; the CLI planned from a Brief twice more. One of five planner runs failed halfway with an upstream `HTTP 404 model_not_found` and recovered on re-run, so a hosted provider needs a bounded retry before Repair rates mean anything. Anthropic and OpenAI-compatible: still wire-format only |
+| 6 | **Run ledger and `stats`** | **Done** | `<userDir>/ledger.jsonl`, `diff2demo stats [--json]`; written by the CLI and by Studio plan, film and render jobs. Verified: a Studio Demo planned by OpenRouter and rendered with no edits counted `editedSteps: 0`; after one Narration edit it counted 1; a Repair that was accepted counted in `repairNeeded`/`repairRecovered` |
+| 7 | **ROADMAP corrected** | **Done** | *Release* now describes the Rust binary, `setup`, `doctor`, the smoke test, metrics, the ledger and `install.sh` |
 
 ### Next: trust and reach (v1.1–v1.3)
 
