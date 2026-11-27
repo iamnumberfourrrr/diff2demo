@@ -243,7 +243,14 @@ fn start_chrome(headed: bool, chrome: Option<&Path>) -> Result<(Conn, ProcGuard)
 /// The last lines Chrome wrote to stderr, as a suffix for an error message (empty when there are none).
 fn stderr_tail(path: &Path) -> String {
     let text = fs::read_to_string(path).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    // A crashing Chrome ends with a stack trace; the frames say nothing to a user, the lines before them do.
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| {
+            let t = l.trim();
+            !t.is_empty() && !t.starts_with('#') && t != "[end of stack trace]"
+        })
+        .collect();
     if lines.is_empty() {
         return String::new();
     }
