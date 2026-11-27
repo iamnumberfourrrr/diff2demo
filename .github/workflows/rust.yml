@@ -65,6 +65,15 @@ jobs:
       - name: espeak-ng (the default voice's phonemizer)
         run: |
           if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y espeak-ng; else brew install espeak-ng; fi
+      # Ubuntu 23.10+ images can forbid unprivileged user namespaces through AppArmor; the Chrome for Testing that
+      # `setup` downloads then aborts with "No usable sandbox!" (seen on ubuntu-24.04-arm). Allow them, as Chrome's
+      # docs (apparmor-userns-restrictions.md) describe, instead of running Chrome with --no-sandbox.
+      - name: Allow Chrome's sandbox (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - run: cargo build --release -p diff2demo -p demo-app
       - name: Smoke test
         run: scripts/smoke.sh target/release/diff2demo target/release/demo-app metrics-${{ matrix.name }}.json
