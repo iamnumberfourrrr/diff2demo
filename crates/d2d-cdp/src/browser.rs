@@ -209,19 +209,45 @@ fn start_chrome(headed: bool, chrome: Option<&Path>) -> Result<(Conn, ProcGuard)
     if !headed {
         args.push("--headless=new".into());
     }
+    // Chrome's stderr goes to a file in the profile, so a launch that fails can say why.
+    let stderr_path = profile.join("chrome-stderr.log");
+    let stderr = fs::File::create(&stderr_path).map_or_else(|_| Stdio::null(), Stdio::from);
     let child = Command::new(&chrome)
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(stderr)
         .spawn()
         .map_err(|e| err!("starting {}: {e}", chrome.display()))?;
     // Owned from here on, so every early return below kills the process and removes the profile.
-    let proc = ProcGuard { child: Some(child), profile: Some(profile.clone()) };
-    let ws = cdp::wait_until(LAUNCH_PORT_WAIT, || active_port_ws(&profile))
-        .ok_or_else(|| err!("{} started but never opened its debugging port", chrome.display()))?;
+    let mut proc = ProcGuard { child: Some(child), profile: Some(profile.clone()) };
+    // Stops waiting as soon as Chrome exits: a Chrome that cannot start says so at once.
+    let has_exited = |p: &mut ProcGuard| p.child.as_mut().and_then(|c| c.try_wait().ok().flatten());
+    let found = cdp::wait_until(LAUNCH_PORT_WAIT, || match active_port_ws(&profile) {
+        Some(ws) => Some(Some(ws)),
+        None => has_exited(&mut proc).map(|_| None),
+    });
+    let Some(Some(ws)) = found else {
+        let exited = has_exited(&mut proc);
+        let state = exited.map_or_else(|| "is still running".to_string(), |s| format!("exited ({s})"));
+        return Err(err!(
+            "{} started but never opened its debugging port; it {state}.{}",
+            chrome.display(),
+            stderr_tail(&stderr_path)
+        ));
+    };
     let conn = Conn::connect_ws(&ws, CONNECT_TIMEOUT)?;
     Ok((conn, proc))
+}
+
+/// The last lines Chrome wrote to stderr, as a suffix for an error message (empty when there are none).
+fn stderr_tail(path: &Path) -> String {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("\nChrome's last output:\n  {}", lines[lines.len().saturating_sub(12)..].join("\n  "))
 }
 
 fn fresh_profile_dir() -> Result<PathBuf> {
