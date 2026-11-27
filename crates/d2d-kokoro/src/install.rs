@@ -25,23 +25,32 @@ const TOKENIZER_SHA256: &str = "77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a0
 /// A voice is `[510, 256]` float32 (little-endian): one 256-wide style row per token count.
 const VOICE_BYTES: u64 = 510 * 256 * 4;
 
-/// Matches the `onnxruntime-node` 1.21.0 the TS build uses. 1.21.1 is not published as an
-/// archive, so 1.21.0 is the newest release we can pin.
+/// Matches the `onnxruntime-node` 1.21.0 the TS build used.
 const ORT_VERSION: &str = "1.21.0";
 
-/// Returns the release-archive platform name and its SHA-256, or an error on platforms we
-/// have not pinned. Windows is excluded because the TS build did not target it either.
-fn ort_archive() -> Result<(&'static str, &'static str)> {
+/// The PyPI wheel of ONNX Runtime 1.21.0 that carries this platform's shared library, and its SHA-256.
+/// Microsoft's GitHub release archives for 1.21.0 return 404, so the official `onnxruntime` wheels on PyPI
+/// are the pinned source; any CPython tag holds the same C API library, cp312 is used. One universal2 wheel
+/// serves both Mac architectures. Windows is excluded because the TS build did not target it either.
+fn ort_wheel() -> Result<(&'static str, &'static str)> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => Ok(("osx-arm64", "5c3f2064ee97eb7774e87f396735c8eada7287734f1bb7847467ad30d4036115")),
-        ("macos", "x86_64") => Ok(("osx-x86_64", "8305afd2d75ee5702844a23b099d41885af30ad3d1b4cf3d8d795e3d8c1f9396")),
-        ("linux", "x86_64") => Ok(("linux-x64", "7485c7e7aac6501b27e353dcbe068e45c61ab51fbaf598d13970dfae669d20bf")),
-        ("linux", "aarch64") => Ok(("linux-aarch64", "4508084bde1232ee1ab4b6fad2155be0ea2ccab1c1aae9910ddb3fb68a60805e")),
+        ("macos", "aarch64" | "x86_64") => Ok((
+            "ff/21/593c9bc56002a6d1ea7c2236f4a648e081ec37c8d51db2383a9e83a63325/onnxruntime-1.21.0-cp312-cp312-macosx_13_0_universal2.whl",
+            "893d67c68ca9e7a58202fa8d96061ed86a5815b0925b5a97aef27b8ba246a20b",
+        )),
+        ("linux", "x86_64") => Ok((
+            "8b/08/eead6895ed83b56711ca6c0d31d82f109401b9937558b425509e497d6fb4/onnxruntime-1.21.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "9a04aafb802c1e5573ba4552f8babcb5021b041eb4cfa802c9b7644ca3510eca",
+        )),
+        ("linux", "aarch64") => Ok((
+            "4a/b4/33ec675a8ac150478091262824413e5d4acc359e029af87f9152e7c1c092/onnxruntime-1.21.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl",
+            "37b7445c920a96271a8dfa16855e258dc5599235b41c7bbde0d262d55bcc105f",
+        )),
         (os, arch) => Err(err!("Kokoro has no ONNX Runtime build pinned for {os}-{arch}")),
     }
 }
 
-/// Shared-library file name inside the archive's `lib/` directory, for this platform.
+/// Shared-library file name inside the wheel's `onnxruntime/capi/` directory, for this platform.
 fn ort_lib_name() -> Result<String> {
     match std::env::consts::OS {
         "macos" => Ok(format!("libonnxruntime.{ORT_VERSION}.dylib")),
@@ -131,7 +140,7 @@ pub fn ensure_installed(voice: &str, log: &Log) -> Result<()> {
     ensure_voice(voice, log)
 }
 
-/// Install ONNX Runtime from the pinned GitHub release archive, unless `ORT_DYLIB_PATH` names one.
+/// Install ONNX Runtime from the pinned PyPI wheel, unless `ORT_DYLIB_PATH` names one.
 pub fn ensure_runtime(log: &Log) -> Result<()> {
     if env_runtime().is_some() {
         return runtime_lib().map(|_| ());
@@ -139,23 +148,23 @@ pub fn ensure_runtime(log: &Log) -> Result<()> {
     if runtime_dir().join(ort_lib_name()?).is_file() {
         return Ok(());
     }
-    let (platform, sha) = ort_archive()?;
-    let url = format!("https://github.com/microsoft/onnxruntime/releases/download/v{ORT_VERSION}/onnxruntime-{platform}-{ORT_VERSION}.tgz");
+    let (path, sha) = ort_wheel()?;
+    let url = format!("https://files.pythonhosted.org/packages/{path}");
     let dir = runtime_dir();
-    let archive = dir.join("onnxruntime.tgz");
-    fetch(&url, &archive, &Pin { sha256: Some(sha), bytes: None }, log)?;
+    let wheel = dir.join("onnxruntime.whl");
+    fetch(&url, &wheel, &Pin { sha256: Some(sha), bytes: None }, log)?;
     log(&format!("Extracting ONNX Runtime {ORT_VERSION}"));
-    let member = format!("onnxruntime-{platform}-{ORT_VERSION}/lib/{}", ort_lib_name()?);
-    // `--strip-components=2` drops `<root>/lib/`, so the library lands directly in `runtime_dir`.
-    let status = Command::new("tar")
-        .arg("-xzf")
-        .arg(&archive)
-        .arg("-C")
+    let member = format!("onnxruntime/capi/{}", ort_lib_name()?);
+    // A wheel is a zip. `-j` drops `onnxruntime/capi/`, so the library lands directly in `runtime_dir`.
+    let status = Command::new("unzip")
+        .args(["-o", "-j", "-q"])
+        .arg(&wheel)
+        .arg(&member)
+        .arg("-d")
         .arg(&dir)
-        .args(["--strip-components=2", &member])
         .output()
-        .map_err(|e| err!("tar is required to unpack ONNX Runtime ({e})"))?;
-    let _ = std::fs::remove_file(&archive);
+        .map_err(|e| err!("unzip is required to unpack ONNX Runtime ({e})"))?;
+    let _ = std::fs::remove_file(&wheel);
     if !status.status.success() {
         return Err(err!("Unpacking ONNX Runtime failed: {}", String::from_utf8_lossy(&status.stderr).trim()));
     }

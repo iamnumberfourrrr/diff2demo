@@ -320,7 +320,7 @@ pub fn network(ctx: &Context, planner_host: Option<&str>) -> Vec<Check> {
     }
     if ctx.voice() == VoiceProviderId::Kokoro && !d2d_kokoro::is_installed(d2d_kokoro::DEFAULT_VOICE) {
         hosts.push(("voice download", "https://huggingface.co".into()));
-        hosts.push(("voice runtime", "https://github.com".into()));
+        hosts.push(("voice runtime", "https://files.pythonhosted.org".into()));
     }
     if d2d_setup::chrome::find_installed().is_none() {
         hosts.push(("chrome download", "https://storage.googleapis.com".into()));
