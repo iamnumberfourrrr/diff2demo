@@ -10,23 +10,23 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use d2d_ai::author::{self, Repair, Repairer};
-use d2d_cdp::actor::{ActionError, Actor, ActorOptions, Cutter, ErrorField, ErrorKind};
+use d2d_android::AndroidDriver;
+use d2d_cdp::actor::{ActionError, Actor, ActorOptions, ErrorField, ErrorKind};
 use d2d_cdp::browser::{SessionOptions, open_session};
-use d2d_cdp::capture::Screencast;
-use d2d_cdp::locate::{Target, capture_fingerprint, find_by_fingerprint, observe};
-use d2d_cdp::page::Page;
+use d2d_cdp::locate::{Target, capture_fingerprint};
 use d2d_media::{Clip, Failure, FfmpegPath, RecordReport, RepairRecord, probe_video};
 use d2d_types::config::BrowserConfig;
+use d2d_types::device::Platform;
 use d2d_types::plan::{Action, Fingerprint, Plan, Step};
 use d2d_types::util::{Cancel, Log, now_iso, now_millis};
 use d2d_types::{Error, Result, err};
 use serde::Serialize;
 use serde_json::{Value, to_value};
 
+use crate::screen::{AppScreen, Screen, WebScreen};
 use crate::takes::{Take, before_digest, load_takes, remove_take_files, save_takes, step_digest, take_statuses};
 
 /// The video starts this long before the Step does, and holds this long after its Narration.
@@ -103,6 +103,8 @@ pub struct RecordOptions<'a> {
     pub decide: Option<&'a dyn Fn(&RepairDecision) -> bool>,
     /// Asked when a Repair is decided; `accepted` says what was done with it.
     pub on_repair: Option<&'a dyn Fn(&RepairRecord)>,
+    /// Plans for an Android app: a driver for the device, with the app installed. Called once per session.
+    pub open_app: Option<&'a dyn Fn() -> Result<AndroidDriver>>,
 }
 
 /// How an Action or a Step ends early. `Halt` stops the whole run (cancel, capture or Take-store errors, which are
@@ -236,32 +238,34 @@ fn film_run(plan: &mut Plan, todo: &mut BTreeSet<usize>, o: &RecordOptions) -> R
     }
     emit(o, setup, &states);
 
-    let session = open_session(o.browser, (o.session)())?;
-    let page: &Page = &session.page;
-    page.install_overlay()?;
-    let found = Rc::new(RefCell::new(None));
-    let hook = found.clone();
-    let mut options = ActorOptions::new(session.viewport, o.base_url);
-    options.cancel = o.cancel.clone();
-    options.on_target = Some(Box::new(move |_: &Action, field: ErrorField, target: &Target| -> Result<()> {
-        let fp = capture_fingerprint(target)?;
-        *hook.borrow_mut() = Some((field, fp));
-        Ok(())
-    }));
-    let frame = (
-        (f64::from(session.viewport.width) * session.dpr).round() as u32,
-        (f64::from(session.viewport.height) * session.dpr).round() as u32,
-    );
-    let mut film = Film {
-        page,
-        actor: Actor::new(page, options),
-        found,
-        cancel: o.cancel.clone(),
-        frame,
-        at: (-1, 0),
-        fixes: vec![],
-        filmed: vec![],
+    let session;
+    let screen: Box<dyn Screen + '_> = match plan.platform() {
+        Platform::Web => {
+            session = open_session(o.browser, (o.session)())?;
+            let page = &session.page;
+            page.install_overlay()?;
+            let found = Rc::new(RefCell::new(None));
+            let hook = found.clone();
+            let mut options = ActorOptions::new(session.viewport, o.base_url);
+            options.cancel = o.cancel.clone();
+            options.on_target = Some(Box::new(move |_: &Action, field: ErrorField, target: &Target| -> Result<()> {
+                let fp = capture_fingerprint(target)?;
+                *hook.borrow_mut() = Some((field, fp));
+                Ok(())
+            }));
+            let frame = (
+                (f64::from(session.viewport.width) * session.dpr).round() as u32,
+                (f64::from(session.viewport.height) * session.dpr).round() as u32,
+            );
+            Box::new(WebScreen { page, actor: Actor::new(page, options), found, frame, sc: None })
+        }
+        Platform::Android => {
+            let open = o.open_app.ok_or_else(|| err!("Android Plans are filmed from the CLI for now: diff2demo render --plan <file>, with \"app\" set in diff2demo.config.json"))?;
+            Box::new(AppScreen { driver: open()? })
+        }
+        Platform::Ios => return Err(err!("iOS apps cannot be filmed yet (ADR 0013): Android and web are supported")),
     };
+    let mut film = Film { screen, cancel: o.cancel.clone(), at: (-1, 0), fixes: vec![], filmed: vec![] };
     match film.play(plan, todo, &mut states, &mut setup, &clips, o) {
         Ok(()) => Ok(RunResult { failure: None, retake: None, states, filmed: film.filmed, fixes: film.fixes }),
         Err(Stop::Halt(e)) => Err(e),
@@ -279,11 +283,11 @@ fn film_run(plan: &mut Plan, todo: &mut BTreeSet<usize>, o: &RecordOptions) -> R
                 action,
                 error: first_line(&error),
                 // The URL is for the report only: a page that cannot say where it is still gets its failure reported.
-                url: page.url().unwrap_or_default(),
+                url: film.screen.location(),
                 observation: if retake {
                     String::new()
                 } else {
-                    observe(page, action_at(plan, step, action).and_then(|a| a.selector()))
+                    film.screen.observe(action_at(plan, step, action).and_then(|a| a.selector()))
                 },
             };
             if step < 0 {
@@ -307,15 +311,10 @@ fn film_run(plan: &mut Plan, todo: &mut BTreeSet<usize>, o: &RecordOptions) -> R
     }
 }
 
-/// One browser session's Actor and what it has done so far.
+/// One session's screen (a browser page or an app) and what it has done so far.
 struct Film<'p> {
-    page: &'p Page,
-    actor: Actor<'p>,
-    /// Filled by the Actor's target hook while an Action runs; applied to the Action when it ends.
-    found: Rc<RefCell<Option<(ErrorField, Fingerprint)>>>,
+    screen: Box<dyn Screen + 'p>,
     cancel: Cancel,
-    /// Captured video size in device pixels.
-    frame: (u32, u32),
     /// Where the run is: Step index (-1 for Setup) and Action index. A failure is reported here.
     at: (i64, usize),
     fixes: Vec<String>,
@@ -333,7 +332,7 @@ impl Film<'_> {
         clips: &BTreeMap<usize, Clip>,
         o: &RecordOptions,
     ) -> std::result::Result<(), Stop> {
-        self.actor.perform(&Action::Goto { path: plan.start_path.clone() }).map_err(action_fail)?;
+        self.screen.perform(&Action::Goto { path: plan.start_path.clone() }).map_err(action_fail)?;
         *setup = SetupState::Running;
         emit(o, *setup, states);
         for j in 0..plan.setup.as_ref().map_or(0, Vec::len) {
@@ -408,7 +407,7 @@ impl Film<'_> {
         };
         let Some(old) = e.selector.clone() else { return Err(action_fail(e)) };
         let found = match fingerprint_of(a, field) {
-            Some(fp) => find_by_fingerprint(self.page, &old, &fp).map_err(Stop::Fail)?,
+            Some(fp) => self.screen.find_by_fingerprint(&old, &fp).map_err(Stop::Fail)?,
             None => None,
         };
         let found = match found {
@@ -419,7 +418,7 @@ impl Film<'_> {
         let fix = format!("{}, action {}: {old} → {found} (matched by Fingerprint)", where_(self.at.0), self.at.1 + 1);
         self.fixes.push(fix.clone());
         (o.log)(&format!("    ~ {fix}"));
-        if self.actor.paced {
+        if self.screen.paced() {
             return Err(Stop::Retake);
         }
         // Not filming: the Action is simply performed again with the fixed selector.
@@ -428,8 +427,8 @@ impl Film<'_> {
 
     /// Performs `a` and applies the Fingerprint the Actor captured for its target, if any.
     fn perform(&mut self, a: &mut Action) -> std::result::Result<(), ActionError> {
-        let result = self.actor.perform(a);
-        if let Some((field, fp)) = self.found.borrow_mut().take() {
+        let result = self.screen.perform(a);
+        if let Some((field, fp)) = self.screen.take_found() {
             set_fingerprint(a, field, fp);
         }
         result
@@ -440,35 +439,26 @@ impl Film<'_> {
     fn film_take(&mut self, plan: &mut Plan, i: usize, clip: &Clip, o: &RecordOptions) -> std::result::Result<Take, Stop> {
         let id = format!("step-{:02}-{}", i + 1, base36(u128::from(now_millis())));
         fs::create_dir_all(o.dir).map_err(|e| Stop::Halt(Error::new(format!("{}: {e}", o.dir.display()))))?;
-        self.actor.caption(&plan.steps[i].narration);
-        let sc = Screencast::start(self.page, &o.dir.join(format!(".{id}-frames"))).map_err(Stop::Halt)?;
-        self.actor.paced = true;
-        let cutter: Arc<dyn Cutter> = Arc::new(sc.clone());
-        self.actor.cutter = Some(cutter);
-        self.actor.last_box = None;
-        let timed = self.film_timed(plan, i, clip, &sc, o);
-        self.actor.paced = false;
-        self.actor.cutter = None;
+        self.screen.caption(&plan.steps[i].narration);
+        self.screen.start_take(o.dir, &id).map_err(Stop::Halt)?;
+        let timed = self.film_timed(plan, i, clip, o);
+        self.screen.end_take();
         let (start, end) = match timed {
             Ok(times) => times,
             Err(e) => {
                 // The Take is already failing; its error is the one reported.
-                sc.discard();
+                self.screen.discard_take();
                 return Err(e);
             }
         };
         let file = format!("{id}.mp4");
-        sc.stop(&o.dir.join(&file), o.ffmpeg.path(), self.frame.0, self.frame.1, Some(o.out_width)).map_err(Stop::Halt)?;
+        self.screen.save_take(&o.dir.join(&file), o.ffmpeg.path(), o.out_width).map_err(Stop::Halt)?;
 
         // Guide screenshot, unfilmed: the Step's end state with its last target ringed. A shot that cannot be
         // taken is left out of the Take, not a failed Take.
         let shot = format!("{id}.png");
-        self.actor.caption("");
-        let last_box = self.actor.last_box;
-        self.actor.ring(last_box);
-        sleep_secs(0.4, &self.cancel).map_err(Stop::Halt)?; // the ring animates in
-        let shot_ok = self.page.screenshot_css().ok().is_some_and(|png| fs::write(o.dir.join(&shot), png).is_ok());
-        self.actor.ring(None);
+        let png = self.screen.shot(&self.cancel).map_err(Stop::Halt)?;
+        let shot_ok = png.is_some_and(|png| fs::write(o.dir.join(&shot), png).is_ok());
 
         let probe = probe_video(o.ffmpeg, &o.dir.join(&file)).map_err(Stop::Halt)?;
         let take = Take {
@@ -502,22 +492,21 @@ impl Film<'_> {
         plan: &mut Plan,
         i: usize,
         clip: &Clip,
-        sc: &Screencast,
         o: &RecordOptions,
     ) -> std::result::Result<(f64, f64), Stop> {
         sleep_secs(LEAD_IN, &self.cancel).map_err(Stop::Halt)?;
-        let start = sc.now();
-        self.actor.narration_ends = now_millis() + (clip.duration.max(0.0) * 1000.0) as u64;
+        let start = self.screen.take_now();
+        self.screen.set_narration_ends(now_millis() + (clip.duration.max(0.0) * 1000.0) as u64);
         for j in 0..plan.steps[i].actions.len() {
             self.attempt(plan, i as i64, j, o)?;
         }
-        let remaining = clip.duration + BREATH - (sc.now() - start);
+        let remaining = clip.duration + BREATH - (self.screen.take_now() - start);
         if remaining > 0.0 {
             sleep_secs(remaining, &self.cancel).map_err(Stop::Halt)?;
         }
-        let end = sc.now();
+        let end = self.screen.take_now();
         if i + 1 == plan.steps.len() {
-            self.actor.caption("");
+            self.screen.caption("");
             sleep_secs(TAIL, &self.cancel).map_err(Stop::Halt)?;
         }
         Ok((start, end))
@@ -620,7 +609,7 @@ fn cancelled() -> Error {
 }
 
 /// Sleeps `secs`, waking at once when the run is cancelled (which is an error).
-fn sleep_secs(secs: f64, cancel: &Cancel) -> Result<()> {
+pub(crate) fn sleep_secs(secs: f64, cancel: &Cancel) -> Result<()> {
     let end = Instant::now() + Duration::from_secs_f64(secs.max(0.0));
     loop {
         cancel.check()?;

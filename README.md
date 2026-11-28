@@ -136,7 +136,7 @@ UI development: `scripts/build-ui.sh`, then rebuild `diff2demo` (the UI is embed
 }
 ```
 
-Only `url` is required. Every key has a CLI flag (`--help`).
+Only `url` is required (or `app`, for an Android app: see [Mobile](#mobile)). `device` shows the web app as a phone. Every key has a CLI flag (`--help`).
 
 - **`uiPaths`**: git pathspec globs whose changes count as UI, e.g. `app/views/**` (Rails) or `**/templates/**` (Django). Leave it empty to use the whole Change.
 - **`browser.source`** (talks the Chrome DevTools Protocol; there is no Playwright):
@@ -155,6 +155,35 @@ Only `url` is required. Every key has a CLI flag (`--help`).
 - **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
 
 Keys never go in the repo. `diff2demo planner` is the guided way: it shows what would be used now, lets you choose OpenRouter, Anthropic, OpenAI, Claude Code or a local OpenAI-compatible server (Ollama), takes the key without echoing it, saves it in `<user dir>/.env` (mode 0600, shared by every project), sends one real one-line request to prove it works, and can record the choice in `diff2demo.config.json` (no key). A mistyped key is not saved unless you say so. `--planner P[:MODEL] [--planner-url URL] [--yes] [--no-test]` skips the questions. A `.env` found upward from the working directory wins over the user one; the environment wins over both. Or set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
+
+## Mobile
+
+Phones are a **Platform** ([ADR 0013](docs/adr/0013-mobile-apps-as-a-platform.md)).
+
+**Mobile web**: add `"device": "iphone-16"` to the config to film the web app as that phone: its viewport, pixel ratio, user agent and touch (every click becomes a tap). Presets: `iphone-16`, `iphone-16-pro-max`, `iphone-se`, `pixel-8`, `galaxy-s24`, `ipad-mini`. Everything else works as on the desktop.
+
+**Android apps**: give the config an `app` instead of (or beside) `url`:
+
+```json
+{
+  "app": {
+    "platform": "android",
+    "id": "com.example.shop",
+    "build": "./gradlew assembleDebug",
+    "path": "app/build/outputs/apk/debug/app-debug.apk",
+    "emulator": "Pixel_8_API_35",
+    "scheme": "shop"
+  }
+}
+```
+
+`id` is the package name and is the only required key. `build` runs from the repo root before filming, `path` is installed with `adb install -r`, `emulator` (an AVD name) is booted when no device is connected, `serial` picks one of several, `activity` overrides the launcher activity, and `scheme` turns `goto /orders/7` into the deep link `shop://orders/7`. Plans for the app carry `"platform": "android"`; the planner writes it when the config has an Android `app`.
+
+Everything goes through `adb`, so nothing is installed on the phone: the screen is read with `uiautomator dump`, Actions are `input tap|text|swipe|keyevent`, and each Take is filmed with `screenrecord`. Taps and highlight rings are drawn onto the video afterwards, and the status bar is put in Android's demo mode (12:00, full battery). `diff2demo setup --only adb` downloads platform-tools if Android Studio is not installed; `diff2demo doctor` checks adb and the device.
+
+On Android, selectors read the accessibility tree: `id=save` (resource-id, also `#save`), `desc=Open cart` (content description), `text="Pay now"` (exact) or `text=pay` (part, any case), `role=button[name="Pay now"]` (roles `button`, `textbox`, `checkbox`, `switch`, `radio`, `slider`, `img`, `text`, `list`), `class=Button`, and `A >> B` / `A >> nth=1`. `click` taps, `fill` taps, clears and types (ASCII), `press` takes one key including `Back` and `Home`, `scroll` swipes. `hover`, `select`, click modifiers and `waitUntil url` mean nothing on a phone and are refused when the Plan is read.
+
+Filming needs a device, an emulator (hardware virtualization: macOS, or Linux with KVM), or a USB phone with USB debugging on. Android Plans are filmed with the CLI (`diff2demo render --plan …`); the Studio's Live Page and Pick for apps come later. iOS Simulator apps are next, over WebDriverAgent (macOS only).
 
 ## Plan v2
 
@@ -203,6 +232,7 @@ Examples:
 - `examples/tasks-search.plan.json`: for `../sample-app`.
 - `examples/mcp-widget-stage.plan.json`: an MCP App widget on its Stage, `../mcp-host`.
 - `examples/demo-app/`: Acme Tasks, a signed-in Target App with no dependencies for trying the Live Page (`diff2demo studio examples/demo-app`); its README lists what to try on each page.
+- `examples/android-shop.plan.json`: an Android app Plan (`"platform": "android"`), with the `app` config in the Mobile section.
 - `examples/live-site/`: a public website as the Target App (no code, no start command); its README lists pages to try and what differs from a local app.
 
 ## Development

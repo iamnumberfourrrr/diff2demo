@@ -177,6 +177,7 @@ fn film_repaired(dir: &Path, url: &str, log: &Log) -> Result<(Plan, RecordReport
             on_take: None,
             decide: None,
             on_repair: None,
+            open_app: None,
         },
     )?;
     Ok((plan, report))
@@ -314,6 +315,7 @@ fn a_cancelled_run_films_nothing() -> Result<()> {
             on_take: None,
             decide: None,
             on_repair: None,
+            open_app: None,
         },
     );
     match outcome {

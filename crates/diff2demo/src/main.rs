@@ -129,6 +129,7 @@ fn doctor(repo: &Path, f: &args::Flags) -> Result<u8> {
         doctor::port(&ctx),
         doctor::secrets(&ctx),
     ];
+    checks.extend(doctor::android(&ctx));
     if f.online {
         checks.extend(doctor::network(&ctx, host.as_deref()));
     }

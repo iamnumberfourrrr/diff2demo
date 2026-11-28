@@ -157,6 +157,7 @@ impl Engine for RealEngine {
                     brief: Some(brief),
                     page: req.page,
                     base_url: &c.url,
+                    app: c.app.as_ref(),
                     hint: req.hint,
                     stages: c.stages.as_ref(),
                     log,
@@ -178,6 +179,7 @@ impl Engine for RealEngine {
                     brief: None,
                     page: None,
                     base_url: &c.url,
+                    app: c.app.as_ref(),
                     hint: req.hint,
                     stages: c.stages.as_ref(),
                     log,
@@ -257,6 +259,7 @@ impl Engine for RealEngine {
                 on_take: Some(&on_take),
                 decide: Some(&decide),
                 on_repair: Some(&on_repair),
+                open_app: None,
             },
         );
         if let Some(e) = session_error.borrow_mut().take() {
