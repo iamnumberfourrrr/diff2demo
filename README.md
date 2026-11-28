@@ -12,18 +12,32 @@ flowchart LR
   K --> J[Join the Takes] --> D[Demo · SRT · Preview · Guide]
 ```
 
-Vocabulary: [GLOSSARY.md](GLOSSARY.md). Direction: [docs/ROADMAP.md](docs/ROADMAP.md). Decisions: [docs/adr](docs/adr).
+Vocabulary: [GLOSSARY.md](GLOSSARY.md). Charter: [docs/CHARTER.md](docs/CHARTER.md). Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Decisions: [docs/adr](docs/adr).
 
 ## Install
 
-Node ≥ 22.18 (runs the TypeScript sources directly). macOS or Linux.
+One native binary (`diff2demo`, about 2 MB with the Studio's web UI), macOS or Linux (Windows through WSL). It carries no runtime: the pieces that are not ours are fetched once, or found on your machine.
 
 ```bash
-npm install
-npx playwright install chromium
-npm run build -w packages/studio   # the Studio's web UI
-npm link -w packages/cli        # puts `diff2demo` on your PATH
+curl -fsSL https://raw.githubusercontent.com/iamnumberfourrrr/diff2demo/main/install.sh | sh   # checksum-verified; runs setup and doctor
+# or build it yourself:
+scripts/release.sh                      # Studio UI + target/release/diff2demo
+install -m755 target/release/diff2demo ~/.local/bin/
+diff2demo setup                         # downloads what is missing (asks first)
+diff2demo doctor                        # checks every prerequisite of your Demo path
 ```
+
+Until the repository is public, `install.sh` needs `GITHUB_TOKEN` or a signed-in `gh`.
+
+| Needs | Where it comes from |
+|---|---|
+| `git`, `curl` | your system (HTTPS for the planner and voice APIs goes through `curl`) |
+| ffmpeg | `$DIFF2DEMO_FFMPEG`, `<user dir>/bin/ffmpeg`, or `ffmpeg` on PATH; `diff2demo setup` downloads a static build |
+| Chrome | `$DIFF2DEMO_CHROME`, Chrome for Testing from `setup`, or an installed Chrome/Chromium |
+| Kokoro voice (default) | `setup` downloads the ONNX Runtime library, the model (~90 MB) and the voice; `espeak-ng` comes from your package manager (`brew install espeak-ng`, `apt install espeak-ng`) |
+| a planner | `diff2demo planner` walks you through it (below); or set one of `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or have the `claude` CLI |
+
+`diff2demo doctor [--json] [--fix] [--online]` prints one line per check (`ok`, `warn`, `fail`, `skip`), each with the exact fix; it exits 1 on any `fail`. `--fix` runs `setup` for what is missing.
 
 ## Use
 
@@ -50,6 +64,7 @@ Takes are kept in `<out>.takes/`. The next `render --plan` films only the Steps 
 | `diff2demo plan --brief "Sign in and export a report"` | plan from a Brief: the planner reads the Target App's start page as it is now; no Change, no git needed |
 | `diff2demo render --plan f.plan.json [--retake 2,5]` | film the Steps without a current Take, then write the Demo; no planning |
 | `diff2demo auth login <profile>` | sign in once in a visible browser; reuse with `--profile <profile>` |
+| `diff2demo stats` | the share of Demos publishable with at most one edit, Repair recovery, filming and render time, per planner: read from `<userDir>/ledger.jsonl`, a local file nothing leaves (`--json` for scripts) |
 
 Typical loop: `plan`, edit the JSON, `render --plan`, edit a Step, `render --plan` again (only that Step is filmed).
 
@@ -101,7 +116,7 @@ A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to 
 
 Demos live in your user directory (`~/.config/diff2demo/studio/`, or `$DIFF2DEMO_HOME/studio`), never in the repo.
 
-UI development: run `diff2demo studio --no-open` and `npm run dev -w packages/studio`. Vite on `:5199` proxies `/api` and `/media` to `:4545`.
+UI development: `scripts/build-ui.sh`, then rebuild `diff2demo` (the UI is embedded gzipped); see `crates/d2d-ui/README.md` for the dev loop against a mock API.
 
 ## Config: `diff2demo.config.json`
 
@@ -124,7 +139,7 @@ UI development: run `diff2demo studio --no-open` and `npm run dev -w packages/st
 Only `url` is required. Every key has a CLI flag (`--help`).
 
 - **`uiPaths`**: git pathspec globs whose changes count as UI, e.g. `app/views/**` (Rails) or `**/templates/**` (Django). Leave it empty to use the whole Change.
-- **`browser.source`**:
+- **`browser.source`** (talks the Chrome DevTools Protocol; there is no Playwright):
   - `launch` (default): a clean headless Chromium.
   - `attach`: a background tab in a running Chrome, using that browser's signed-in session. Only diff2demo's own tab is touched, and ending the session disconnects without closing the browser.
     - **Your own Chrome** (`endpoint` empty or `"auto"`, the default): in Chrome 144 or later, open `chrome://inspect/#remote-debugging` and turn remote debugging on. diff2demo finds the address Chrome writes, `DevToolsActivePort` in your Chrome profile folder, and Chrome asks you to **Allow** each connection; every filming run is one connection.
@@ -135,12 +150,11 @@ Only `url` is required. Every key has a CLI flag (`--help`).
         --remote-debugging-port=9222 --user-data-dir="$HOME/.config/diff2demo/chrome"   # Linux: google-chrome …
       ```
 
-    The omp browser-relay (`:9224`) can't be used: Playwright can neither open nor see tabs through it, and diff2demo stops with this advice.
-  - `remote`: a browser service, with `endpoint` set to a Playwright `ws://` endpoint or a CDP `http://` endpoint.
+  - `remote`: a browser service, with `endpoint` set to a CDP `http://` or `ws://` endpoint (Playwright's own server protocol is not spoken).
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
 - **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
 
-Keys never go in the repo. Set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
+Keys never go in the repo. `diff2demo planner` is the guided way: it shows what would be used now, lets you choose OpenRouter, Anthropic, OpenAI, Claude Code or a local OpenAI-compatible server (Ollama), takes the key without echoing it, saves it in `<user dir>/.env` (mode 0600, shared by every project), sends one real one-line request to prove it works, and can record the choice in `diff2demo.config.json` (no key). A mistyped key is not saved unless you say so. `--planner P[:MODEL] [--planner-url URL] [--yes] [--no-test]` skips the questions. A `.env` found upward from the working directory wins over the user one; the environment wins over both. Or set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
 
 ## Plan v2
 
@@ -180,7 +194,7 @@ Any element Action also takes `at: [fx, fy]` (the point within the element) and 
 
 A **cut** wait keeps the Target App working while filming pauses: the viewer sees the page jump straight to the result. Use it for slow searches, reports and uploads, e.g. `{ "action": "waitUntil", "until": "text", "value": "Report ready", "cut": true }`. The Narration keeps playing over the frames after the cut.
 
-Selectors are CSS, `text=…`, `role=button[name="Export"]`, or any Playwright selector. `frame >>> inner` enters an iframe.
+Selectors are CSS, `text=…`, `role=button[name="Export"]`, or the other selector forms the planner is told it may use (see `crates/d2d-cdp`). `frame >>> inner` enters an iframe.
 
 Filming stores a `fingerprint` on each element Action. When a selector stops matching, the Fingerprint finds the element again before the planner is asked.
 
@@ -193,9 +207,13 @@ Examples:
 
 ## Development
 
+Build, test and release steps: [docs/BUILDING.md](docs/BUILDING.md).
+
 ```bash
-npm run typecheck
-npm test
+cargo test --workspace --exclude d2d-ui --exclude demo-app   # engine, planner, media, Studio server
+cargo test -p d2d-ui                                         # the UI's host-side logic
+scripts/build-ui.sh                                          # builds the wasm UI into crates/d2d-ui/dist (embedded by the next build)
+scripts/release.sh                                           # release binary + its size
 ```
 
-Workspace: `packages/core` holds the engine, planner, voice, and outputs; `packages/cli` holds the command line. The Plan v2 types in `packages/core/src/plan/types.ts` are the contract every package consumes.
+Crates: `d2d-types` (Plan v2, config, user state, HTTP via curl), `d2d-http` (the Studio's HTTP server), `d2d-cdp` (the browser engine over the Chrome DevTools Protocol), `d2d-live` (the Live Page), `d2d-ai` (Change, planner, authoring), `d2d-media` (ffmpeg, voices, outputs), `d2d-kokoro`, `d2d-run` (Takes and the render pipeline), `d2d-studio` (the Studio server), `d2d-api` (the DTOs shared with the UI), `d2d-ui` (the Studio UI, Rust compiled to wasm), `d2d-setup`, and `diff2demo` (the CLI). The Plan v2 types in `crates/d2d-types/src/plan.rs` are the contract every crate consumes. Why it is built this way: [ADR 0012](docs/adr/0012-rewrite-in-rust-for-the-smallest-binary.md).

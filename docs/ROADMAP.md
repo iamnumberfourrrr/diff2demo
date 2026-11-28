@@ -154,6 +154,50 @@ Define Steps on the live Target App instead of in forms, with no Playwright or w
 - Native `<select>` popups are not part of the page's frames; the Studio shows their options as its own menu.
 - Bot checks that look past the user agent and `navigator.webdriver` (CAPTCHAs, fingerprinting) still stop a launched browser; use attach for those sites.
 
+### Release: single binary and `doctor`
+
+`diff2demo` ships as one executable per platform: the CLI, the planner, the browser engine (raw CDP), the Studio server and the Studio web UI (Rust compiled to wasm, embedded gzipped). It is a Rust workspace, not a compiled JavaScript runtime: [ADR 0012](./adr/0012-rewrite-in-rust-for-the-smallest-binary.md) supersedes the `bun build --compile` route of [ADR 0011](./adr/0011-single-binary-with-fetched-prerequisites.md), which produced 101 MB. ADR 0011's principle holds: whatever cannot live inside the binary is fetched by `setup` and checked by `doctor`. Build, test and release commands: [BUILDING.md](./BUILDING.md).
+
+**Measured** (`scripts/release.sh`, macOS arm64, 2026-11-20): the release binary with the Studio UI is **1,967,888 bytes**. The wasm UI is 447,793 bytes gzipped of that.
+
+| Epic | Acceptance |
+|---|---|
+| **`diff2demo doctor`** | One line per prerequisite of the *configured* Demo path: `ok`, `warn`, `fail` or `skip`, each non-ok with the exact fix. Exit 0 with no `fail`, 1 otherwise. `--json` (stable shape: `{ok, checks:[{id,status,message,fix}]}`), `--fix` (runs `setup`), `--online` (network checks). Reads `diff2demo.config.json` if present, else checks the defaults. |
+| **`diff2demo setup`** | Downloads what is not in the binary into `<userDir>`: `voice` (ONNX Runtime and the Kokoro model), `chromium` (Chrome for Testing) and `ffmpeg`. Lists each piece with its size and asks once (`--yes` skips the question, `--only voice\|chromium\|ffmpeg` picks one). Idempotent. A provider that does not use a piece never downloads it. |
+| **Self-contained runtime** | The Studio UI is embedded; ffmpeg, Chrome and the voice runtime are resolved at run time from `DIFF2DEMO_FFMPEG` / `DIFF2DEMO_CHROME`, then `<userDir>`, then `PATH`, never from the build machine. |
+| **Release pipeline** | A `v*` tag builds on each platform (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`) on a runner of that platform, runs [`scripts/smoke.sh`](../scripts/smoke.sh) on the built binary in a fresh user directory, and attaches the binary, its `.sha256` and `metrics-<platform>.json` to a GitHub Release of the private repo. `--version` prints the version. |
+| **Metrics** | The smoke test writes `metrics.json`: binary size and render wall time per Demo minute. A tag's CI compares both with the previous release's (`scripts/compare-metrics.sh`) and flags a change above 10 % as a warning, never a failure ([charter](./CHARTER.md), decision 4). The render number comes from the run ledger (`diff2demo stats`). |
+| **Run ledger** | Every `plan`, `render` and Studio job appends one line to `<userDir>/ledger.jsonl` (provider, Step count, Repairs, edits against the planner's own Plan, filming and wall time, outcome). `diff2demo stats [--json]` prints the north star and its parts. Local only; deleting the file clears it. |
+| **Install** | [`install.sh`](../install.sh): detects the platform, downloads `diff2demo-<platform>` and its `.sha256` with `curl`, verifies the checksum, installs to `~/.local/bin`, then runs `diff2demo setup` and `diff2demo doctor`. Works with no token once the repo is public; while it is private it falls back to `GITHUB_TOKEN` or a signed-in `gh`. Re-run it to upgrade. Tested against a local server: install, checksum mismatch (nothing installed) and missing asset. macOS: the binary is ad-hoc signed by the linker; Developer ID signing and notarization wait for the public release. |
+
+**Doctor checks.** Each has a stable id, runs on its own, and a failing check never stops the rest. A check is `skip` when the configured Demo does not use it.
+
+| id | Checks |
+|---|---|
+| `platform` | macOS or Linux on x64 or arm64 (Windows through WSL) |
+| `userdir` | `<userDir>` exists, is writable, has free space |
+| `git` | `git` on `PATH`; the folder is a repository when a Change is requested |
+| `curl` | `curl` on `PATH` (all HTTPS goes through it) |
+| `config` | `diff2demo.config.json` parses and validates |
+| `ffmpeg` | the resolved ffmpeg runs |
+| `chrome` | a Chrome or Chromium is found and launches |
+| `browser-attach` | only for `browser.source: attach`: the author's Chrome answers |
+| `browser-remote` | only for `remote`: the endpoint accepts a connection |
+| `voice` | per provider: Kokoro runtime, model, `espeak-ng`; `say` exists; OpenAI or ElevenLabs key present |
+| `planner` | a provider resolves with its key, or `claude` is on `PATH` |
+| `port` | the Studio port (default 4545) is free |
+| `network` | `--online` only: the hosts the missing pieces and configured providers need |
+| `secrets` | a `.env` found upward is git-ignored |
+
+**Smoke test (release gate):** `scripts/smoke.sh <binary> <demo-app binary>` in a fresh `DIFF2DEMO_HOME`: `--version`; `setup --yes`; `doctor --json` has no `fail`; `studio` serves the embedded UI (not the "UI not built" page) and `app.wasm`; `render --plan examples/demo-app/smoke.plan.json` with the Kokoro voice writes the Demo, captions, Preview, Guide and report; `stats` shows the run; `metrics.json` is written.
+
+**Known limits (decided):**
+
+- The binary is not offline-complete: the Kokoro runtime and model, Chrome and ffmpeg are downloaded once by `setup`. An air-gapped install copies `<userDir>` from another machine; `doctor` names what is missing.
+- `git`, `curl`, `espeak-ng`, and `claude` for the `claude-code` planner stay external prerequisites; they are checked, not bundled.
+- Release assets are in a private repository until v2.0, so the installer uses `gh`.
+- Windows stays WSL-only; the Linux asset is the one WSL uses.
+
 ### M3: Inputs and Stages
 
 | Epic | Acceptance |

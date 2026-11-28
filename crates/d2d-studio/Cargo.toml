@@ -1,0 +1,23 @@
+[package]
+name = "d2d-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Studio's local server: routes, jobs, store, git, Live Pages. Engine work goes through the `Engine` trait."
+build = "build.rs"
+
+[features]
+# `testing::FakeEngine`, a scripted Engine for tests of this crate and of its callers.
+testing = []
+
+[dependencies]
+d2d-types.workspace = true
+d2d-http.workspace = true
+d2d-api = { path = "../d2d-api" }
+d2d-media = { path = "../d2d-media", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Integration tests drive the scripted engine, so `cargo test` turns the feature on by itself.
+d2d-studio = { path = ".", features = ["testing"] }

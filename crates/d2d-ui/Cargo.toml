@@ -1,0 +1,31 @@
+[package]
+name = "d2d-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Studio web UI, built for wasm32 (see README.md and PORTING.md)."
+publish = false
+
+[lib]
+# cdylib: the wasm module. rlib: lets `cargo test` run the pure logic (router, format, store transforms, reactive core) on the host.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+d2d-api = { path = "../d2d-api" }
+d2d-types = { path = "../d2d-types" }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+# Pinned: scripts/build-ui.sh needs the matching wasm-bindgen CLI (it checks).
+wasm-bindgen = "=0.2.130"
+# Only the Promise <-> Future bridge and spawn_local (depends on js-sys + wasm-bindgen alone: no `futures`).
+wasm-bindgen-futures = { version = "0.4", default-features = false }
+js-sys = { version = "0.3", default-features = false }
+web-sys = { version = "0.3", default-features = false, features = [
+    "Window", "Document", "Element", "HtmlElement", "Node", "NodeList", "Text", "Comment", "DocumentFragment",
+    "Event", "EventTarget", "EventSource", "MessageEvent", "KeyboardEvent", "MouseEvent", "PointerEvent",
+    "HtmlInputElement", "HtmlTextAreaElement", "HtmlSelectElement",
+    "Response", "RequestInit", "Location", "Storage", "MediaQueryList", "CssStyleDeclaration", "DomRect",
+    "DomTokenList", "History",
+    "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Url", "ReadableStream", "ReadableStreamDefaultReader",
+    "RequestCache", "WheelEvent", "ClipboardEvent", "DataTransfer", "CompositionEvent", "Navigator", "Clipboard",
+] }
