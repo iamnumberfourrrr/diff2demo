@@ -15,6 +15,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use d2d_types::config::{BrowserConfig, BrowserSource, DEFAULT_VIEWPORT, Viewport};
+use d2d_types::device::DevicePreset;
 use d2d_types::error::Ctx;
 use d2d_types::{Result, err};
 use serde_json::{Value, json};
@@ -56,11 +57,14 @@ pub struct SessionOptions {
     pub device_scale_factor: Option<f64>,
     /// launch only: the Chrome to start; default is [`crate::find_chrome`].
     pub chrome: Option<PathBuf>,
+    /// launch/remote only: show the page as this phone (mobile web, ADR 0013). Its viewport, pixel ratio and
+    /// user agent replace `viewport` and `device_scale_factor`, and the page's input becomes touch.
+    pub device: Option<DevicePreset>,
 }
 
 impl Default for SessionOptions {
     fn default() -> Self {
-        SessionOptions { viewport: DEFAULT_VIEWPORT, auth: None, device_scale_factor: None, chrome: None }
+        SessionOptions { viewport: DEFAULT_VIEWPORT, auth: None, device_scale_factor: None, chrome: None, device: None }
     }
 }
 
@@ -144,6 +148,8 @@ impl Drop for ProcGuard {
 struct Emulation {
     viewport: Viewport,
     dpr: f64,
+    /// A phone: mobile layout (meta viewport honoured), touch input and this user agent.
+    mobile_ua: Option<&'static str>,
 }
 
 /// Opens the page for `cfg` with `opts`. The caller keeps the [`Session`] alive for as long as it drives the page.
@@ -152,12 +158,14 @@ pub fn open_session(cfg: &BrowserConfig, opts: SessionOptions) -> Result<Session
         let ep = non_empty(cfg.endpoint.as_deref()).unwrap_or("auto");
         return attach(ep, opts.viewport);
     }
-    let dpr = opts.device_scale_factor.unwrap_or(2.0);
+    let emu = match opts.device {
+        Some(d) => Emulation { viewport: d.viewport, dpr: d.device_scale_factor, mobile_ua: Some(d.user_agent) },
+        None => Emulation { viewport: opts.viewport, dpr: opts.device_scale_factor.unwrap_or(2.0), mobile_ua: None },
+    };
     match cfg.source {
-        BrowserSource::Remote => remote(cfg, opts.viewport, dpr, opts.auth.as_ref()),
+        BrowserSource::Remote => remote(cfg, emu, opts.auth.as_ref()),
         _ => {
             let (conn, proc) = start_chrome(cfg.headed.unwrap_or(false), opts.chrome.as_deref())?;
-            let emu = Emulation { viewport: opts.viewport, dpr };
             fresh_page(conn, proc, opts.auth.as_ref(), Some(emu))
         }
     }
@@ -173,7 +181,7 @@ fn non_empty(s: Option<&str>) -> Option<&str> {
     s.filter(|s| !s.is_empty())
 }
 
-fn remote(cfg: &BrowserConfig, viewport: Viewport, dpr: f64, auth: Option<&State>) -> Result<Session> {
+fn remote(cfg: &BrowserConfig, emu: Emulation, auth: Option<&State>) -> Result<Session> {
     let ep = non_empty(cfg.endpoint.as_deref()).ok_or_else(|| {
         err!("Browser source \"remote\" needs an endpoint (--endpoint, or browser.endpoint in the config)")
     })?;
@@ -186,7 +194,6 @@ fn remote(cfg: &BrowserConfig, viewport: Viewport, dpr: f64, auth: Option<&State
     let ws = debugger_ws(ep).map_err(|e| err!("Couldn't connect to {ep} ({}).", first_line(&e.0)))?;
     let conn = Conn::connect_ws(&ws, CONNECT_TIMEOUT)
         .map_err(|e| err!("Couldn't connect to {ep} ({}).", first_line(&e.0)))?;
-    let emu = Emulation { viewport, dpr };
     fresh_page(conn, ProcGuard::default(), auth, Some(emu))
 }
 
@@ -302,7 +309,10 @@ fn open_page_in(conn: &Conn, ctx: &str, auth: Option<&State>, emu: Option<&Emula
         crate::auth::apply_origins(&page, st)?;
     }
     if let Some(emu) = emu {
-        let ua = plain_user_agent(&browser);
+        let ua = match emu.mobile_ua {
+            Some(ua) => Some(ua.to_string()),
+            None => plain_user_agent(&browser),
+        };
         emulate(&page, ua, emu)?;
     }
     Ok(page)
@@ -312,8 +322,12 @@ fn emulate(page: &Page, ua: Option<String>, emu: &Emulation) -> Result<()> {
     let s = &page.session;
     s.call(
         "Emulation.setDeviceMetricsOverride",
-        json!({"width": emu.viewport.width, "height": emu.viewport.height, "deviceScaleFactor": emu.dpr, "mobile": false}),
+        json!({"width": emu.viewport.width, "height": emu.viewport.height, "deviceScaleFactor": emu.dpr, "mobile": emu.mobile_ua.is_some()}),
     )?;
+    if emu.mobile_ua.is_some() {
+        s.call("Emulation.setTouchEmulationEnabled", json!({"enabled": true, "maxTouchPoints": 5}))?;
+        page.input.borrow_mut().touch = true;
+    }
     s.call(
         "Emulation.setEmulatedMedia",
         json!({"features": [{"name": "prefers-color-scheme", "value": system_colour_scheme()}]}),

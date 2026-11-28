@@ -19,7 +19,7 @@ use d2d_cdp::auth::load_profile;
 use d2d_cdp::browser::SessionOptions;
 use d2d_cdp::snapshot::snapshot_page;
 use d2d_media::{Clip, FfmpegPath, RecordReport, create_voice_with, default_voice, narrate_clip, render_report, write_outputs};
-use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, DEFAULT_VIEWPORT, ProjectConfig};
+use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, ProjectConfig};
 use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, baseline_beside, load_baseline};
 use d2d_types::plan::{Plan, Step, validate_plan};
 use d2d_types::user::{Keys, load_keys};
@@ -379,10 +379,11 @@ fn auth_state(c: &ProjectConfig) -> Result<Option<d2d_cdp::auth::State>> {
 /// Options for one browser session at the config's viewport, signed in with `auth` when set.
 fn session(c: &ProjectConfig, auth: Option<d2d_cdp::auth::State>) -> SessionOptions {
     SessionOptions {
-        viewport: c.viewport.unwrap_or(DEFAULT_VIEWPORT),
+        viewport: c.effective_viewport(),
         auth,
         device_scale_factor: None,
         chrome: None,
+        device: c.device_preset().ok().flatten(),
     }
 }
 

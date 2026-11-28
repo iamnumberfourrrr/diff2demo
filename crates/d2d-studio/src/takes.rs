@@ -325,7 +325,7 @@ mod tests {
     use d2d_api::Rect;
 
     fn plan(steps: Vec<Step>) -> Plan {
-        Plan { version: 2, title: "t".into(), start_path: "/".into(), setup: None, steps }
+        Plan { version: 2, title: "t".into(), platform: None, start_path: "/".into(), setup: None, steps }
     }
 
     fn step(text: &str, selector: &str) -> Step {

@@ -51,7 +51,7 @@ pub fn open_live_page(o: &LiveOptions) -> Result<Arc<dyn LivePage>> {
         _ => None,
     };
     let viewport = o.session.viewport;
-    let session = browser::open_session(o.browser, SessionOptions { viewport, auth, ..SessionOptions::default() })?;
+    let session = browser::open_session(o.browser, SessionOptions { viewport, auth, device: o.session.device, ..SessionOptions::default() })?;
     if let Err(e) = session.page.goto(&join_url(o.base_url, o.start_path)) {
         return Err(err!("Cannot open {}: {}", o.start_path, first_line(&e.0)));
     }

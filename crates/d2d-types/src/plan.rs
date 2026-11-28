@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::device::{PLATFORMS, Platform};
 use crate::{Error, Result};
 
 /// Fractions of an element's box, `[fx, fy]`, 0..1. `[0.5, 0.5]` is the centre.
@@ -242,6 +243,9 @@ pub struct Step {
 pub struct Plan {
     pub version: u8,
     pub title: String,
+    /// What the Plan is filmed on (ADR 0013). Absent: `web`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub platform: Option<Platform>,
     /// Path (relative to the base URL) or absolute URL where filming starts.
     pub start_path: String,
     /// Run before filming; never narrated or shown.
@@ -252,7 +256,12 @@ pub struct Plan {
 
 impl Plan {
     pub fn new(title: impl Into<String>, start_path: impl Into<String>) -> Self {
-        Plan { version: 2, title: title.into(), start_path: start_path.into(), setup: None, steps: vec![] }
+        Plan { version: 2, title: title.into(), platform: None, start_path: start_path.into(), setup: None, steps: vec![] }
+    }
+
+    /// What the Plan is filmed on; `web` when it does not say.
+    pub fn platform(&self) -> Platform {
+        self.platform.unwrap_or_default()
     }
 }
 
@@ -320,13 +329,16 @@ fn is_str(v: Option<&Value>) -> bool {
 }
 
 /// Problems with one Action, as human-readable strings prefixed by `at`.
-fn check_action(v: &Value, at: &str) -> Vec<String> {
+fn check_action(v: &Value, at: &str, platform: Platform) -> Vec<String> {
     let Some(a) = v.as_object() else { return vec![format!("{at}: not an object")] };
     let name = a.get("action").and_then(Value::as_str);
     let Some(name) = name.filter(|n| ACTION_NAMES.contains(n)) else {
         let shown = a.get("action").map(|n| n.to_string()).unwrap_or_else(|| "undefined".into());
         return vec![format!("{at}: unknown action {shown} (allowed: {})", ACTION_NAMES.join(", "))];
     };
+    if platform.refused_actions().contains(&name) {
+        return vec![format!("{at}: \"{name}\" has no meaning on {} (a touch screen)", platform.name())];
+    }
     let mut errs = Vec::new();
     let mut need = |k: &str, allow_empty: bool| match a.get(k) {
         Some(Value::String(s)) if allow_empty || !s.trim().is_empty() => {}
@@ -402,6 +414,9 @@ fn check_action(v: &Value, at: &str) -> Vec<String> {
         }
         _ => {}
     }
+    if platform.is_native() && a.contains_key("modifiers") {
+        extra.push(format!("{at}: \"modifiers\" have no meaning on {}", platform.name()));
+    }
     errs.extend(extra);
     if a.get("at").is_some_and(|p| !is_point(p)) {
         errs.push(format!("{at}: \"at\" must be [fx, fy] within 0..1"));
@@ -426,6 +441,16 @@ pub fn validate_plan(input: &Value, draft: bool) -> Result<Plan> {
         ));
     }
     let mut errs: Vec<String> = Vec::new();
+    let platform = match p.get("platform") {
+        None | Some(Value::Null) => Platform::Web,
+        Some(v) => match v.as_str().and_then(Platform::parse) {
+            Some(pl) => pl,
+            None => {
+                errs.push(format!("\"platform\" must be one of {}", PLATFORMS.join(", ")));
+                Platform::Web
+            }
+        },
+    };
     if p.get("version").and_then(Value::as_u64) != Some(2) {
         errs.push("\"version\" must be 2".into());
     }
@@ -439,7 +464,7 @@ pub fn validate_plan(input: &Value, draft: bool) -> Result<Plan> {
         match setup {
             Value::Array(l) => {
                 for (j, a) in l.iter().enumerate() {
-                    errs.extend(check_action(a, &format!("setup[{j}]")));
+                    errs.extend(check_action(a, &format!("setup[{j}]"), platform));
                 }
             }
             _ => errs.push("\"setup\" must be an array of actions".into()),
@@ -456,7 +481,7 @@ pub fn validate_plan(input: &Value, draft: bool) -> Result<Plan> {
                 match s.get("actions") {
                     Some(Value::Array(acts)) => {
                         for (j, a) in acts.iter().enumerate() {
-                            errs.extend(check_action(a, &format!("{w}.actions[{j}]")));
+                            errs.extend(check_action(a, &format!("{w}.actions[{j}]"), platform));
                         }
                     }
                     _ => errs.push(format!("{w}: \"actions\" must be an array")),
@@ -539,6 +564,32 @@ mod tests {
         ];
         assert_eq!(actions_before(&plan, -1, 1), vec![goto("/s")]);
         assert_eq!(actions_before(&plan, 1, 1), vec![goto("/s"), goto("/1"), goto("/2"), goto("/3")]);
+    }
+
+    #[test]
+    fn native_platforms_refuse_hover_select_and_modifiers() {
+        let v = json!({"version": 2, "title": "t", "startPath": "", "platform": "android",
+            "steps": [{"narration": "n", "actions": [
+                {"action": "hover", "selector": "#a"},
+                {"action": "click", "selector": "#a", "modifiers": ["Shift"]},
+                {"action": "click", "selector": "id=save"}
+            ]}]});
+        let e = validate_plan(&v, false).unwrap_err().0;
+        assert!(e.contains("actions[0]: \"hover\" has no meaning on android"), "{e}");
+        assert!(e.contains("actions[1]: \"modifiers\" have no meaning on android"), "{e}");
+        assert!(!e.contains("actions[2]"), "{e}");
+    }
+
+    #[test]
+    fn platform_round_trips_and_defaults_to_web() {
+        let v = json!({"version": 2, "title": "t", "startPath": "", "platform": "ios",
+            "steps": [{"narration": "n", "actions": [{"action": "click", "selector": "text=Buy"}]}]});
+        let plan = validate_plan(&v, false).unwrap();
+        assert_eq!(plan.platform(), Platform::Ios);
+        assert_eq!(serde_json::to_value(&plan).unwrap(), v);
+        assert_eq!(Plan::new("t", "/").platform(), Platform::Web);
+        let bad = json!({"version": 2, "title": "t", "startPath": "", "platform": "windows", "steps": []});
+        assert!(validate_plan(&bad, true).unwrap_err().0.contains("\"platform\" must be one of"));
     }
 
     #[test]

@@ -2,8 +2,10 @@
 
 mod common;
 
+use d2d_cdp::actor::{Actor, ActorOptions};
 use d2d_cdp::browser::{SessionOptions, open_session};
 use d2d_types::config::{BrowserConfig, BrowserSource, Viewport};
+use d2d_types::plan::Action;
 use serde_json::json;
 
 fn launch_cfg() -> BrowserConfig {
@@ -37,6 +39,38 @@ fn a_launched_browser_looks_like_the_authors() {
         }
         None => eprintln!("note: node not found; locale/timezone not compared against Intl"),
     }
+    s.close();
+}
+
+#[test]
+fn a_device_preset_shows_the_page_as_that_phone_and_clicks_arrive_as_taps() {
+    let _serial = common::serial();
+    let Some(chrome) = common::chrome() else {
+        eprintln!("skipped: no Chrome found (set DIFF2DEMO_CHROME)");
+        return;
+    };
+    let page = "<meta name=viewport content='width=device-width'><button id=b style='width:200px;height:80px'>Buy</button>\
+                <script>window.seen=[];for(const t of ['touchstart','touchend','click'])\
+                b.addEventListener(t,()=>seen.push(t))</script>";
+    let port = common::serve(vec![("/", "text/html", page.to_string())]);
+    let device = d2d_types::device::device_preset("iphone-16");
+    let opts = SessionOptions { chrome: Some(chrome), device, ..Default::default() };
+    let s = open_session(&launch_cfg(), opts).expect("launch");
+    assert_eq!((s.viewport.width, s.viewport.height, s.dpr), (393, 852, 3.0));
+    s.page.goto(&format!("http://127.0.0.1:{port}/")).expect("goto");
+    let seen = s
+        .page
+        .evaluate("({ua: navigator.userAgent, w: innerWidth, touch: navigator.maxTouchPoints, dpr: devicePixelRatio})")
+        .expect("evaluate");
+    assert!(seen["ua"].as_str().unwrap_or_default().contains("iPhone"), "{seen}");
+    assert_eq!((seen["w"].as_u64(), seen["dpr"].as_f64()), (Some(393), Some(3.0)));
+    assert!(seen["touch"].as_u64().unwrap_or(0) > 0, "{seen}");
+    let base = format!("http://127.0.0.1:{port}");
+    let mut actor = Actor::new(&s.page, ActorOptions::new(s.viewport, base));
+    let tap = Action::Click { selector: "#b".into(), fingerprint: None, at: None, wait_for: None, modifiers: None, double: None };
+    actor.perform(&tap).expect("tap");
+    assert_eq!(s.page.evaluate("seen").expect("evaluate"), json!(["touchstart", "touchend", "click"]));
+    drop(actor);
     s.close();
 }
 

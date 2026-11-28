@@ -212,10 +212,11 @@ Define Steps on the live Target App instead of in forms, with no Playwright or w
 
 - **GitHub Action and PR comment:** headless render on PRs that posts one comment with the Preview, the Demo link, the Plan, and the filming report. Same-repo PRs only; fork PRs are never run ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)). Optional bucket storage (S3/R2/GCS) for permanent links ships with it, since the comment is its only consumer.
 - **Public release:** flip to open source under Apache-2.0.
+- **Mobile** ([ADR 0013](./adr/0013-mobile-apps-as-a-platform.md)): mobile web through phone device presets; Android apps over `adb`; then iOS Simulator apps over WebDriverAgent; then the Studio's Live Page and Pick for apps.
 
 ## Out of scope
 
-Native desktop, mobile, and CLI/terminal surfaces · hosted service · telemetry · native Windows · timeline video editing · preview-deployment Target Apps · API-backed repository reading · renaming (the name stays diff2demo).
+Native desktop and CLI/terminal surfaces · hosted service · telemetry · native Windows · timeline video editing · preview-deployment Target Apps · API-backed repository reading · renaming (the name stays diff2demo).
 
 ## Implementation choices left to the engineer
 

@@ -58,6 +58,8 @@ fn config(port: u16, repair_attempts: Option<u32>) -> ProjectConfig {
         ui_paths: None,
         stages: None,
         viewport: Some(Viewport { width: 1280, height: 720 }),
+        device: None,
+        app: None,
         browser: Some(BrowserConfig::default()),
         auth_profile: None,
         voice: Some(VoiceConfig { provider: VoiceProviderId::Say, voice: None, model: None, speed: None }),

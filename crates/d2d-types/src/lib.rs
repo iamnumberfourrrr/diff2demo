@@ -5,6 +5,7 @@
 //! cancelled through [`Cancel`]. There is no async runtime, which is a large part of why the binary is small.
 
 pub mod config;
+pub mod device;
 pub mod error;
 pub mod http;
 pub mod ledger;

@@ -52,7 +52,7 @@ fn session_options(browser: &BrowserConfig, s: &SessionSettings) -> Result<Sessi
         Some(name) if browser.source != BrowserSource::Attach => Some(load_profile(name)?),
         _ => None,
     };
-    Ok(SessionOptions { viewport: s.viewport, auth, ..SessionOptions::default() })
+    Ok(SessionOptions { viewport: s.viewport, auth, device: s.device, ..SessionOptions::default() })
 }
 
 struct App(Mutex<d2d_run::server::TargetApp>);

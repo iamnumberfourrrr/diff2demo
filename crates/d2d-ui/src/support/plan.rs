@@ -636,6 +636,7 @@ mod tests {
         Plan {
             version: 2,
             title: "t".into(),
+            platform: None,
             start_path: "/".into(),
             setup: None,
             steps: steps.into_iter().map(|actions| Step { narration: String::new(), actions }).collect(),

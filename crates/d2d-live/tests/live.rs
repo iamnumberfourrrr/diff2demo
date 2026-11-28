@@ -118,7 +118,7 @@ fn open_page() -> Option<(Arc<dyn LivePage>, String)> {
     }
     let base = serve();
     let browser = BrowserConfig::default();
-    let session = SessionSettings { viewport: Viewport { width: 800, height: 500 }, auth_profile: None };
+    let session = SessionSettings { viewport: Viewport { width: 800, height: 500 }, auth_profile: None, device: None };
     let opts = LiveOptions { browser: &browser, session: &session, base_url: &base, start_path: "/" };
     let live = must(open_live_page(&opts));
     Some((live, base))
@@ -475,7 +475,7 @@ fn demo_app_or_skip() -> Option<DemoApp> {
 /// A Live Page on the demo-app, starting at `start_path`.
 fn open_on(app: &DemoApp, start_path: &str) -> Arc<dyn LivePage> {
     let browser = BrowserConfig::default();
-    let session = SessionSettings { viewport: Viewport { width: 800, height: 500 }, auth_profile: None };
+    let session = SessionSettings { viewport: Viewport { width: 800, height: 500 }, auth_profile: None, device: None };
     let opts = LiveOptions { browser: &browser, session: &session, base_url: &app.base, start_path };
     must(open_live_page(&opts))
 }
