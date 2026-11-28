@@ -11,6 +11,8 @@ pub enum Piece {
     Voice,
     Chromium,
     Ffmpeg,
+    /// adb, for an Android `app` in the config.
+    Adb,
 }
 
 impl Piece {
@@ -19,7 +21,8 @@ impl Piece {
             "voice" => Ok(Piece::Voice),
             "chromium" | "chrome" => Ok(Piece::Chromium),
             "ffmpeg" => Ok(Piece::Ffmpeg),
-            _ => Err(Error(format!("--only takes voice, chromium or ffmpeg (not \"{s}\")"))),
+            "adb" | "android" | "platform-tools" => Ok(Piece::Adb),
+            _ => Err(Error(format!("--only takes voice, chromium, ffmpeg or adb (not \"{s}\")"))),
         }
     }
 
@@ -28,6 +31,7 @@ impl Piece {
             Piece::Voice => "voice: ONNX Runtime (~30 MB), Kokoro model (~90 MB) and voice file",
             Piece::Chromium => "chromium: Chrome for Testing (~150 MB)",
             Piece::Ffmpeg => "ffmpeg: static build (~20 MB)",
+            Piece::Adb => "adb: Android platform-tools (~15 MB)",
         }
     }
 }
@@ -47,6 +51,10 @@ pub fn missing(cfg: Option<&ProjectConfig>, only: Option<Piece>) -> Vec<Piece> {
     }
     if d2d_media::FfmpegPath::resolve().is_err() {
         out.push(Piece::Ffmpeg);
+    }
+    let android = cfg.and_then(|c| c.app.as_ref()).is_some_and(|a| a.platform == d2d_types::device::Platform::Android);
+    if (android || only == Some(Piece::Adb)) && d2d_android::adb::find_adb().is_err() {
+        out.push(Piece::Adb);
     }
     match only {
         Some(p) => {
@@ -99,6 +107,9 @@ pub fn install(pieces: &[Piece], cfg: Option<&ProjectConfig>, log: &Log) -> Resu
             }
             Piece::Ffmpeg => {
                 d2d_setup::ffmpeg::install(log)?;
+            }
+            Piece::Adb => {
+                d2d_setup::platform_tools::install(log)?;
             }
         }
     }

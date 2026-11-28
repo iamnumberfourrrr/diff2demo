@@ -19,13 +19,14 @@ use d2d_cdp::auth::load_profile;
 use d2d_cdp::browser::SessionOptions;
 use d2d_cdp::snapshot::snapshot_page;
 use d2d_media::{Clip, FfmpegPath, RecordReport, create_voice_with, default_voice, narrate_clip, render_report, write_outputs};
-use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, DEFAULT_VIEWPORT, ProjectConfig};
+use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, ProjectConfig};
 use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, baseline_beside, load_baseline};
 use d2d_types::plan::{Plan, Step, validate_plan};
 use d2d_types::user::{Keys, load_keys};
 use d2d_types::util::{Cancel, Log, now_millis};
 use d2d_types::{Error, Result, err};
 
+use crate::app::{android_driver, prepare_android};
 use crate::record::{RecordOptions, record_takes};
 use crate::server::{TargetApp, start_target_app};
 use crate::takes::{Take, TakeState, join_takes, load_takes, prune_takes, take_shots, take_statuses};
@@ -175,10 +176,19 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
             // No code change: the planner reads the start page as it is now.
             let browser = c.browser.clone().unwrap_or_default();
             let auth = auth_state(c)?;
-            let page = {
-                let mut app = AppGuard(None);
-                app.0 = Some(start_target_app(&c.url, c.start.as_deref(), &o.repo, log, APP_TIMEOUT_S)?);
-                snapshot_page(&browser, session(c, auth), &c.url)?
+            let page = match c.app.as_ref().filter(|a| a.platform.is_native()) {
+                // An app: what its launch screen shows.
+                Some(a) => {
+                    prepare_android(a, &o.repo, log, cancel)?;
+                    let mut d = android_driver(a, cancel)?;
+                    d.launch()?;
+                    d.observe(None)
+                }
+                None => {
+                    let mut app = AppGuard(None);
+                    app.0 = Some(start_target_app(&c.url, c.start.as_deref(), &o.repo, log, APP_TIMEOUT_S)?);
+                    snapshot_page(&browser, session(c, auth), &c.url)?
+                }
             };
             log(&format!("• Planning from the Brief with {} …", planner_label(p)));
             plan = plan_demo(&PlanRequest {
@@ -188,6 +198,7 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
                 brief: Some(brief),
                 page: Some(&page),
                 base_url: &c.url,
+                app: c.app.as_ref(),
                 hint: o.hint.as_deref(),
                 stages: c.stages.as_ref(),
                 log,
@@ -210,6 +221,7 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
                 brief: None,
                 page: None,
                 base_url: &c.url,
+                app: c.app.as_ref(),
                 hint: o.hint.as_deref(),
                 stages: c.stages.as_ref(),
                 log,
@@ -276,7 +288,20 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
     if steps.is_empty() {
         log("• Every Step already has a Take; joining them");
     } else {
-        app.0 = Some(start_target_app(&c.url, c.start.as_deref(), &o.repo, log, APP_TIMEOUT_S)?);
+        let native = plan.platform().is_native();
+        let app_cfg = if native {
+            let a = c.app.as_ref().filter(|a| a.platform == plan.platform()).ok_or_else(|| {
+                err!("This Plan films an {} app: set \"app\" in diff2demo.config.json (platform, id, path)", plan.platform().name())
+            })?;
+            prepare_android(a, &o.repo, log, cancel)?;
+            Some(a)
+        } else {
+            app.0 = Some(start_target_app(&c.url, c.start.as_deref(), &o.repo, log, APP_TIMEOUT_S)?);
+            None
+        };
+        let open_app = || -> Result<d2d_android::AndroidDriver> {
+            android_driver(app_cfg.ok_or_else(|| err!("no app"))?, cancel)
+        };
         let browser = c.browser.clone().unwrap_or_default();
         let auth = auth_state(c)?;
         let repairer = match planner_of(&mut planner, c, &keys) {
@@ -289,12 +314,11 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
         };
         let kept = plan.steps.len() - steps.len();
         let keeping = if kept > 0 { format!(", keeping {}", plural(kept, "Take")) } else { String::new() };
-        log(&format!(
-            "• Recording {} ({}): filming {}{keeping} …",
-            c.url,
-            source_name(browser.source),
-            plural(steps.len(), "Step")
-        ));
+        let target = match app_cfg {
+            Some(a) => format!("{} ({})", a.id, a.platform.name()),
+            None => format!("{} ({})", c.url, source_name(browser.source)),
+        };
+        log(&format!("• Recording {target}: filming {}{keeping} …", plural(steps.len(), "Step")));
 
         let session_opts = || session(c, auth.clone());
         let on_narrate = |_: usize, step: &Step| narrate_step(step);
@@ -326,6 +350,7 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
                 on_take: Some(&on_take),
                 decide: None,
                 on_repair: None,
+                open_app: if native { Some(&open_app) } else { None },
             },
         )?;
         note.filming = Some(film_started.elapsed());
@@ -379,10 +404,11 @@ fn auth_state(c: &ProjectConfig) -> Result<Option<d2d_cdp::auth::State>> {
 /// Options for one browser session at the config's viewport, signed in with `auth` when set.
 fn session(c: &ProjectConfig, auth: Option<d2d_cdp::auth::State>) -> SessionOptions {
     SessionOptions {
-        viewport: c.viewport.unwrap_or(DEFAULT_VIEWPORT),
+        viewport: c.effective_viewport(),
         auth,
         device_scale_factor: None,
         chrome: None,
+        device: c.device_preset().ok().flatten(),
     }
 }
 

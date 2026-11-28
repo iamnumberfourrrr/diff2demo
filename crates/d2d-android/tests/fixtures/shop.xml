@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.shop" content-desc="" clickable="false" enabled="true" focused="false" scrollable="false" password="false" bounds="[0,0][1080,2400]">
+    <node index="0" text="" resource-id="com.example.shop:id/toolbar" class="android.view.ViewGroup" package="com.example.shop" content-desc="" clickable="false" enabled="true" focused="false" scrollable="false" password="false" bounds="[0,63][1080,210]">
+      <node index="0" text="Shop" resource-id="" class="android.widget.TextView" package="com.example.shop" content-desc="" clickable="false" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,100][300,180]" />
+      <node index="1" text="" resource-id="com.example.shop:id/cart" class="android.widget.ImageButton" package="com.example.shop" content-desc="Open cart" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[930,80][1050,200]" />
+    </node>
+    <node index="1" text="" resource-id="com.example.shop:id/list" class="androidx.recyclerview.widget.RecyclerView" package="com.example.shop" content-desc="" clickable="false" enabled="true" focused="false" scrollable="true" password="false" bounds="[0,210][1080,1500]">
+      <node index="0" text="Socks" resource-id="com.example.shop:id/name" class="android.widget.TextView" package="com.example.shop" content-desc="" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,240][1038,400]" />
+      <node index="1" text="Hat" resource-id="com.example.shop:id/name" class="android.widget.TextView" package="com.example.shop" content-desc="" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,420][1038,580]" />
+    </node>
+    <node index="2" text="Email" resource-id="com.example.shop:id/email" class="android.widget.EditText" package="com.example.shop" content-desc="" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,1550][1038,1700]" />
+    <node index="3" text="Pay now" resource-id="com.example.shop:id/pay" class="android.widget.Button" package="com.example.shop" content-desc="" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,2100][1038,2250]" />
+    <node index="4" text="Pay later" resource-id="com.example.shop:id/later" class="android.widget.Button" package="com.example.shop" content-desc="" clickable="true" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,2260][1038,2380]" />
+    <node index="5" text="Hidden below" resource-id="" class="android.widget.TextView" package="com.example.shop" content-desc="" clickable="false" enabled="true" focused="false" scrollable="false" password="false" bounds="[42,2500][600,2600]" />
+  </node>
+</hierarchy>

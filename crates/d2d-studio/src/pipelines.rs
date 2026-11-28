@@ -18,7 +18,7 @@ use d2d_api::{
 };
 use d2d_media::{Clip, Failure, RecordReport, Recording, render_report};
 use d2d_types::config::{
-    BrowserConfig, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, DEFAULT_VIEWPORT, ProjectConfig, VoiceConfig,
+    BrowserConfig, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, ProjectConfig, VoiceConfig,
 };
 use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, load_baseline};
 use d2d_types::util::{Cancel, Log};
@@ -164,8 +164,9 @@ pub fn effective(c: &ProjectConfig, dir: &Path) -> Result<Effective> {
     Ok(Effective {
         browser: c.browser.clone().unwrap_or_default(),
         session: SessionSettings {
-            viewport: c.viewport.clone().unwrap_or(DEFAULT_VIEWPORT),
+            viewport: c.effective_viewport(),
             auth_profile: meta.auth_profile.or_else(|| c.auth_profile.clone()),
+            device: c.device_preset()?,
         },
         out_width: c.out_width.unwrap_or(DEFAULT_OUT_WIDTH),
         attempts: c.repair_attempts.unwrap_or(DEFAULT_REPAIR_ATTEMPTS),

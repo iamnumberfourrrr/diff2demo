@@ -237,10 +237,49 @@ pub fn chrome(ctx: &Context) -> Check {
     if ctx.browser() != BrowserSource::Launch {
         return Check::skip("chrome", "browser source is not launch");
     }
+    if ctx.config.is_some_and(|c| c.url.is_empty() && c.app.as_ref().is_some_and(|a| a.platform.is_native())) {
+        return Check::skip("chrome", "the config films an app, not a web page");
+    }
     match d2d_cdp::find_chrome() {
         Ok(p) => Check::ok("chrome", display_path(&p)),
         Err(e) => Check::fail("chrome", e.0, "diff2demo setup --only chromium"),
     }
+}
+
+/// Android apps (ADR 0013): adb, and a device or emulator to film on. Skipped unless the config names an app.
+pub fn android(ctx: &Context) -> Vec<Check> {
+    use d2d_types::device::Platform;
+    let Some(app) = ctx.config.and_then(|c| c.app.as_ref()) else {
+        return vec![Check::skip("android", "no app in the config")];
+    };
+    match app.platform {
+        Platform::Android => {}
+        Platform::Ios => return vec![Check::fail("ios", "iOS apps cannot be filmed yet", "film the Android build, or the web app")],
+        Platform::Web => return vec![Check::skip("android", "app.platform is web")],
+    }
+    let bin = match d2d_android::adb::find_adb() {
+        Ok(b) => b,
+        Err(e) => return vec![Check::fail("adb", e.0, "diff2demo setup --only adb")],
+    };
+    let mut out = vec![Check::ok("adb", display_path(&bin))];
+    if app.id.trim().is_empty() {
+        out.push(Check::fail("app", "app.id is empty", "set app.id to the package name, e.g. com.example.app"));
+    }
+    out.push(match d2d_android::adb::devices(&bin) {
+        Ok(d) if d.len() == 1 => Check::ok("android-device", d[0].clone()),
+        Ok(d) if d.is_empty() && app.emulator.is_some() => {
+            Check::ok("android-device", format!("none running; emulator {} is booted when filming", app.emulator.as_deref().unwrap_or_default()))
+        }
+        Ok(d) if d.is_empty() => Check::fail(
+            "android-device",
+            "no device or emulator is running",
+            "start an emulator in Android Studio, connect a phone with USB debugging on, or set app.emulator to an AVD name",
+        ),
+        Ok(d) if app.serial.as_ref().is_some_and(|s| d.contains(s)) => Check::ok("android-device", app.serial.clone().unwrap_or_default()),
+        Ok(d) => Check::fail("android-device", format!("several devices: {}", d.join(", ")), "set app.serial to one of them"),
+        Err(e) => Check::fail("android-device", e.0, "restart adb: adb kill-server && adb start-server"),
+    });
+    out
 }
 
 /// The planner this Demo would use, resolved exactly as `render` does. Returns the check and the host to probe

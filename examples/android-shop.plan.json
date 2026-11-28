@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "title": "Pay with a saved card",
+  "platform": "android",
+  "startPath": "",
+  "setup": [
+    { "action": "click", "selector": "text=\"Allow\"" }
+  ],
+  "steps": [
+    {
+      "narration": "The cart now shows your saved card right under the total.",
+      "actions": [
+        { "action": "click", "selector": "desc=Open cart", "waitFor": "id=total" },
+        { "action": "highlight", "selector": "id=saved_card" }
+      ]
+    },
+    {
+      "narration": "Add a note for the courier before you pay.",
+      "actions": [
+        { "action": "fill", "selector": "id=note", "value": "Leave it at the door" },
+        { "action": "press", "key": "Back" }
+      ]
+    },
+    {
+      "narration": "One tap pays, and the receipt opens straight away.",
+      "actions": [
+        { "action": "scroll", "selector": "role=button[name=\"Pay now\"]" },
+        { "action": "click", "selector": "role=button[name=\"Pay now\"]" },
+        { "action": "waitUntil", "until": "text", "value": "Receipt", "cut": true }
+      ]
+    }
+  ]
+}

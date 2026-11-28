@@ -1,8 +1,10 @@
 //! Filming a Plan (ADR 0008 Takes, ADR 0012 Target App): the Rust port of `packages/core/src/{takes,produce,server}.ts`.
 //! Each Step is filmed on its own into a Take; the Takes are joined into the Demo.
 
+pub mod app;
 pub mod produce;
 pub mod record;
+mod screen;
 pub mod server;
 pub mod takes;
 

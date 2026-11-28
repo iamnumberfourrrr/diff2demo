@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::device::{AppConfig, DevicePreset, device_names, device_preset};
 use crate::{Error, Result};
 
 pub const CONFIG_FILE: &str = "diff2demo.config.json";
@@ -86,7 +87,8 @@ pub struct PlannerConfig {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectConfig {
-    /// Base URL of the running Target App.
+    /// Base URL of the running Target App. May be empty when the config films an `app` instead.
+    #[serde(default)]
     pub url: String,
     /// Command that starts the Target App from the repo root; skipped when `url` already responds.
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -99,6 +101,13 @@ pub struct ProjectConfig {
     pub stages: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub viewport: Option<Viewport>,
+    /// Mobile web: show the page as this phone (`iphone-16`, `pixel-8`, …; see `device::DEVICE_PRESETS`).
+    /// Overrides `viewport`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub device: Option<String>,
+    /// Native Platforms: the Android or iOS app to film (ADR 0013).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub app: Option<AppConfig>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub browser: Option<BrowserConfig>,
     /// Auth Profile name (contents live in the user directory).
@@ -124,12 +133,34 @@ impl ProjectConfig {
             ui_paths: None,
             stages: None,
             viewport: None,
+            device: None,
+            app: None,
             browser: None,
             auth_profile: None,
             voice: None,
             planner: None,
             repair_attempts: None,
             out_width: None,
+        }
+    }
+}
+
+impl ProjectConfig {
+    /// The phone preset `device` names; an error when it names none.
+    pub fn device_preset(&self) -> Result<Option<DevicePreset>> {
+        match self.device.as_deref().filter(|d| !d.trim().is_empty()) {
+            None => Ok(None),
+            Some(name) => device_preset(name)
+                .map(Some)
+                .ok_or_else(|| Error(format!("Unknown device \"{name}\" (known: {})", device_names()))),
+        }
+    }
+
+    /// The viewport pages are shown at: the device preset's, else `viewport`, else the default.
+    pub fn effective_viewport(&self) -> Viewport {
+        match self.device_preset() {
+            Ok(Some(d)) => d.viewport,
+            _ => self.viewport.unwrap_or(DEFAULT_VIEWPORT),
         }
     }
 }
@@ -155,10 +186,17 @@ pub fn load_config(repo: &Path) -> Result<Option<ProjectConfig>> {
 
 /// Checks a config object the way the author would want to be told, then reads it.
 pub fn parse_config(raw: &Value) -> Result<ProjectConfig> {
-    let c = raw.as_object().filter(|c| c.get("url").is_some_and(Value::is_string));
+    let c = raw
+        .as_object()
+        .filter(|c| c.get("url").is_some_and(Value::is_string) || c.get("app").is_some_and(Value::is_object));
     let Some(c) = c else {
-        return Err(Error::new("\"url\" (base URL of the Target App) is required"));
+        return Err(Error::new("\"url\" (base URL of the Target App) is required, or \"app\" for an Android or iOS app"));
     };
+    if let Some(d) = c.get("device").and_then(Value::as_str)
+        && device_preset(d).is_none()
+    {
+        return Err(Error(format!("Unknown device \"{d}\" (known: {})", device_names())));
+    }
     if let Some(u) = c.get("uiPaths")
         && !matches!(u, Value::Array(l) if l.iter().all(Value::is_string))
     {
@@ -197,6 +235,16 @@ mod tests {
         .unwrap();
         assert_eq!(c.browser.unwrap().source, BrowserSource::Attach);
         assert_eq!(c.planner.unwrap().provider, PlannerProviderId::ClaudeCode);
+    }
+
+    #[test]
+    fn an_app_config_needs_no_url_and_devices_are_checked() {
+        let c = parse_config(&serde_json::json!({"app": {"platform": "android", "id": "com.example.app"}})).unwrap();
+        assert_eq!(c.app.unwrap().platform, crate::device::Platform::Android);
+        let e = parse_config(&serde_json::json!({"url": "http://a", "device": "nokia"})).unwrap_err().0;
+        assert!(e.contains("Unknown device \"nokia\""), "{e}");
+        let c = parse_config(&serde_json::json!({"url": "http://a", "device": "iphone-16"})).unwrap();
+        assert_eq!(c.effective_viewport(), Viewport { width: 393, height: 852 });
     }
 
     #[test]

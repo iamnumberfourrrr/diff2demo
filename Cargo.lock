@@ -23,6 +23,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "d2d-android"
+version = "0.4.0"
+dependencies = [
+ "d2d-cdp",
+ "d2d-types",
+]
+
+[[package]]
 name = "d2d-api"
 version = "0.4.0"
 dependencies = [
@@ -84,6 +92,7 @@ name = "d2d-run"
 version = "0.4.0"
 dependencies = [
  "d2d-ai",
+ "d2d-android",
  "d2d-cdp",
  "d2d-media",
  "d2d-types",
@@ -147,6 +156,7 @@ name = "diff2demo"
 version = "0.4.0"
 dependencies = [
  "d2d-ai",
+ "d2d-android",
  "d2d-api",
  "d2d-cdp",
  "d2d-kokoro",

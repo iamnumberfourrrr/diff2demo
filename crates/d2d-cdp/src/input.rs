@@ -47,6 +47,8 @@ pub(crate) struct Input {
     y: f64,
     buttons: u32,
     modifiers: u32,
+    /// A phone (mobile web): presses become touches, and a move with nothing held sends nothing.
+    pub(crate) touch: bool,
 }
 
 /// The modifier key a `press` combination names. `ControlOrMeta` resolves per platform (see `keys`).
@@ -85,6 +87,9 @@ impl Page {
             s.y = y;
             (held_name(s.buttons), s.buttons, s.modifiers)
         };
+        if self.input.borrow().touch {
+            return if buttons == 0 { Ok(()) } else { self.dispatch_touch("touchMove", Some((x, y)), modifiers) };
+        }
         self.dispatch_mouse("mouseMoved", x, y, button, buttons, 0, modifiers)
     }
 
@@ -96,6 +101,9 @@ impl Page {
             s.buttons |= button.mask();
             (s.x, s.y, s.buttons, s.modifiers)
         };
+        if self.input.borrow().touch {
+            return self.dispatch_touch("touchStart", Some((x, y)), modifiers);
+        }
         self.dispatch_mouse("mousePressed", x, y, button.name(), buttons, click_count, modifiers)
     }
 
@@ -106,6 +114,9 @@ impl Page {
             s.buttons &= !button.mask();
             (s.x, s.y, s.buttons, s.modifiers)
         };
+        if self.input.borrow().touch {
+            return self.dispatch_touch("touchEnd", None, modifiers);
+        }
         self.dispatch_mouse("mouseReleased", x, y, button.name(), buttons, click_count, modifiers)
     }
 
@@ -208,6 +219,16 @@ impl Page {
             params["clickCount"] = json!(click_count);
         }
         self.session.call("Input.dispatchMouseEvent", params)?;
+        Ok(())
+    }
+
+    /// One finger: down or moved at `at`, or lifted (`None`). Chromium turns a short down-up into a tap and a click.
+    fn dispatch_touch(&self, kind: &str, at: Option<(f64, f64)>, modifiers: u32) -> Result<()> {
+        let points = match at {
+            Some((x, y)) => json!([{"x": x, "y": y, "radiusX": 4, "radiusY": 4, "force": 1, "id": 0}]),
+            None => json!([]),
+        };
+        self.session.call("Input.dispatchTouchEvent", json!({"type": kind, "touchPoints": points, "modifiers": modifiers}))?;
         Ok(())
     }
 

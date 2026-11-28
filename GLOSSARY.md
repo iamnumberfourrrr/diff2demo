@@ -20,6 +20,10 @@ _Avoid_: Brief, instructions
 The running product being demonstrated, reached at a base URL.
 _Avoid_: App under test, site, host
 
+**Platform**:
+What a Plan is filmed on: `web` (a browser page, optionally as a phone), `android` or `ios` (an app on an emulator, simulator or device).
+_Avoid_: Surface, target, OS
+
 **Stage**:
 A purpose-built page that hosts a surface which cannot be visited directly (an embedded widget, a component in isolation) so it can be demonstrated like a page.
 _Avoid_: Harness, host page, fixture page, mock

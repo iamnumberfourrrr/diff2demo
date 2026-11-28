@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use d2d_types::device::{AppConfig, Platform};
 use d2d_types::plan::{Action, Fingerprint, Plan, Step, WaitCondition, extract_json, validate_plan};
 use d2d_types::util::{Cancel, Log};
 use d2d_types::{Error, Result};
@@ -30,6 +31,43 @@ const ACTIONS_SPEC: &str = r##"Actions (each Step's "actions" run in order while
 Optional on element actions: "at":[fx,fy] (point within the element, fractions), "waitFor":S (selector that must appear afterwards).
 Selectors S: CSS, text=Visible text, role=button[name="Export"], [data-testid=...]; "iframe-css >>> inner" enters an iframe.
 Prefer data-testid, id, role+name, aria-label."##;
+
+const ANDROID_ACTIONS_SPEC: &str = r##"The Plan films an Android app on a phone, not a web page. Actions (each Step's "actions" run in order while its narration plays):
+  {"action":"goto","path":"/route"}                         open a deep link (the app's URL scheme), or "" for the launch screen
+  {"action":"click","selector":S,"double":true?}            tap
+  {"action":"fill","selector":S,"value":"text"}             tap the field, clear it, type the value (ASCII only)
+  {"action":"press","key":"Back"|"Home"|"Enter"|"Tab"|"Backspace","selector":S?}   one key, no combinations
+  {"action":"scroll","selector":S?,"by":px?}                swipe until S is on screen, or swipe the content up by px
+  {"action":"highlight","selector":S}                       ring a view without touching it
+  {"action":"drag","selector":S,"to":S2}                    long-press S and drop it on S2
+  {"action":"wait","seconds":n} | {"action":"wait","until":"narration"}
+  {"action":"waitUntil","until":"visible"|"hidden"|"text","value":S|"text","timeout":s?,"cut":true}
+There is no hover, no select, no modifiers and no URL on a phone.
+Optional on view actions: "at":[fx,fy] (point within the view, fractions), "waitFor":S (selector that must appear afterwards).
+Selectors S: id=resource_id (Android view id, without the package), desc=content description, text="Exact visible text", text=part of a text,
+role=button[name="Pay"] (roles: button, textbox, checkbox, switch, radio, slider, img, text, list), class=Button; "A >> B" finds B inside A, "A >> nth=1" the second match.
+Prefer id=, then desc= and role+name. For Jetpack Compose, testTag shows as id= only when testTagsAsResourceId is on; otherwise use text= or desc=."##;
+
+/// The Actions the planner may write for `platform`.
+pub fn actions_spec(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Android => ANDROID_ACTIONS_SPEC,
+        Platform::Web | Platform::Ios => ACTIONS_SPEC,
+    }
+}
+
+/// Where the Target App is, as the prompt says it.
+fn target_line(base_url: &str, app: Option<&AppConfig>) -> String {
+    match app.filter(|a| a.platform.is_native()) {
+        Some(a) => format!(
+            "The Target App is the {} app {} (deep-link scheme: {}).",
+            a.platform.name(),
+            a.id,
+            a.scheme.as_deref().unwrap_or("none, so goto only takes \"\"")
+        ),
+        None => format!("The Target App runs at {base_url}."),
+    }
+}
 
 const PLAN_SHAPE: &str = r##"{
   "version": 2,
@@ -63,6 +101,8 @@ pub struct PlanRequest<'a> {
     /// Accessibility snapshot of the start page, so a Brief's selectors and paths come from the app as it is.
     pub page: Option<&'a str>,
     pub base_url: &'a str,
+    /// A native app, when the Demo films one instead of a web page (ADR 0013).
+    pub app: Option<&'a AppConfig>,
     pub hint: Option<&'a str>,
     pub stages: Option<&'a BTreeMap<String, String>>,
     pub log: &'a Log,
@@ -81,8 +121,9 @@ pub fn plan_demo(r: &PlanRequest<'_>) -> Result<Plan> {
         Some(h) if !h.is_empty() => format!("\nDirection from the author: {h}\n"),
         _ => String::new(),
     };
+    let platform = r.app.map_or(Platform::Web, |a| a.platform);
     let prompt = match r.change {
-        Some(change) => change_prompt(r.base_url, change, &hint, &stages),
+        Some(change) => change_prompt(&target_line(r.base_url, r.app), change, &hint, &stages, platform),
         None => brief_prompt(r, brief, &hint, &stages),
     };
     let text = r.planner.run(&PlannerRequest {
@@ -92,7 +133,13 @@ pub fn plan_demo(r: &PlanRequest<'_>) -> Result<Plan> {
         log: r.log,
         cancel: r.cancel,
     })?;
-    validate_plan(&extract_json(&text)?, false)
+    let mut answer = extract_json(&text)?;
+    if platform.is_native()
+        && let Some(o) = answer.as_object_mut()
+    {
+        o.insert("platform".into(), Value::String(platform.name().into()));
+    }
+    validate_plan(&answer, false)
 }
 
 fn stages_block(stages: Option<&BTreeMap<String, String>>) -> String {
@@ -108,10 +155,11 @@ fn stages_block(stages: Option<&BTreeMap<String, String>>) -> String {
     }
 }
 
-fn change_prompt(base_url: &str, c: &Change, hint: &str, stages: &str) -> String {
+fn change_prompt(target: &str, c: &Change, hint: &str, stages: &str, platform: Platform) -> String {
+    let actions = actions_spec(platform);
     format!(
         r##"Plan a Demo that introduces what this Change adds, as the user would experience it.
-The Target App runs at {base_url}. The repository is your working directory.
+{target} The repository is your working directory.
 {hint}{stages}
 Changed files: {files}
 <diff range="{range}">
@@ -120,7 +168,7 @@ Changed files: {files}
 
 Return JSON shaped like:
 {PLAN_SHAPE}
-{ACTIONS_SPEC}
+{actions}
 Verify every selector against the NEW source code.
 {RULES}
 - Only demo what the Change adds or changes, in a natural user flow. Undo changes to saved data before the end if the demo makes any."##,
@@ -137,20 +185,22 @@ fn brief_prompt(r: &PlanRequest<'_>, brief: &str, hint: &str, stages: &str) -> S
         ),
         _ => String::new(),
     };
+    let platform = r.app.map_or(Platform::Web, |a| a.platform);
+    let actions = actions_spec(platform);
+    let target = target_line(r.base_url, r.app);
     format!(
         r##"Plan a Demo of what the author describes, on the Target App as it is now. There is no code change.
-The Target App runs at {base_url}. Your working directory is the project folder; it may hold the app's source code, or nothing but its config.
+{target} Your working directory is the project folder; it may hold the app's source code, or nothing but its config.
 
 What to show (the author's Brief): {brief}
 {hint}{stages}{page}
 Return JSON shaped like:
 {PLAN_SHAPE}
-{ACTIONS_SPEC}
+{actions}
 Take selectors and goto paths from the page snapshot (role=…[name="…"], text=…, link /url values) or, when the folder holds the source, from the code.
 Only use pages you can see linked from the snapshot or find in the source; do not invent routes.
 {RULES}
 - Follow the Brief in a natural user flow. Undo changes to saved data before the end if the demo makes any."##,
-        base_url = r.base_url,
     )
 }
 
@@ -431,7 +481,7 @@ Accessibility tree of the page{iframe_hint} at the failure:
 {observation}
 
 Fix {what} so it works on the page as it is. Keep the narration unless it describes something that cannot be shown.
-{ACTIONS_SPEC}
+{actions}
 Return ONLY JSON: {answer}"##,
             action = f.action + 1,
             error = f.error,
@@ -439,6 +489,7 @@ Return ONLY JSON: {answer}"##,
             base_url = self.base_url,
             plan_json = for_prompt(plan)?,
             observation = f.observation,
+            actions = actions_spec(plan.platform()),
         );
         let text = self.planner.run(&PlannerRequest {
             system: SYSTEM,

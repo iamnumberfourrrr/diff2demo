@@ -176,6 +176,54 @@ pub mod chrome {
     }
 }
 
+/// Android platform-tools (adb), for filming Android apps (ADR 0013). Google's own zip; Linux builds are x64 only.
+pub mod platform_tools {
+    use super::*;
+
+    /// `<user dir>/bin/platform-tools`: where `d2d-android` looks after the SDK.
+    pub fn dir() -> PathBuf {
+        user_dir().join("bin").join("platform-tools")
+    }
+
+    pub fn adb() -> PathBuf {
+        dir().join("adb")
+    }
+
+    pub fn url() -> Result<String> {
+        let (os, arch) = platform()?;
+        let name = match (os, arch) {
+            (Os::Mac, _) => "darwin",
+            (Os::Linux, Arch::X64) => "linux",
+            (Os::Linux, Arch::Arm64) => {
+                return Err(err!("Google publishes no Linux arm64 platform-tools: install adb from your package manager (apt install adb)"));
+            }
+        };
+        Ok(format!("https://dl.google.com/android/repository/platform-tools-latest-{name}.zip"))
+    }
+
+    /// Downloads platform-tools (~15 MB) unless adb is already there.
+    pub fn install(log: &Log) -> Result<PathBuf> {
+        let dest = adb();
+        if d2d_types::util::is_executable(&dest) {
+            return Ok(dest);
+        }
+        let url = url()?;
+        log(&format!("• Downloading Android platform-tools from {url}"));
+        let bin = user_dir().join("bin");
+        std::fs::create_dir_all(&bin)?;
+        let zip = bin.join("platform-tools.zip");
+        http::download(&url, &zip, &[], true)?;
+        let _ = std::fs::remove_dir_all(dir());
+        run(Command::new("unzip").arg("-q").arg(&zip).arg("-d").arg(&bin), "Unpacking platform-tools (needs `unzip`)")?;
+        let _ = std::fs::remove_file(&zip);
+        if !d2d_types::util::is_executable(&dest) {
+            return Err(err!("platform-tools was unpacked but adb was not found at {}", dest.display()));
+        }
+        log(&format!("✓ adb at {}", d2d_types::util::display_path(&dest)));
+        Ok(dest)
+    }
+}
+
 fn set_executable(p: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755))?;

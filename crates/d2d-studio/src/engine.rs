@@ -45,6 +45,8 @@ pub struct SessionSettings {
     pub viewport: Viewport,
     /// The Demo's own Auth Profile, else the project config's.
     pub auth_profile: Option<String>,
+    /// Mobile web: the phone the page is shown as. Its viewport is `viewport`.
+    pub device: Option<d2d_types::device::DevicePreset>,
 }
 
 /// What a Demo is planned from (`PlanSource` in `pipelines.ts`).

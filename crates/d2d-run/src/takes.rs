@@ -429,6 +429,7 @@ mod tests {
         Plan {
             version: 2,
             title: "x".into(),
+            platform: None,
             start_path: "/".into(),
             setup: None,
             steps: vec![

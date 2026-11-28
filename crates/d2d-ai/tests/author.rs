@@ -66,6 +66,7 @@ fn plan_request<'a>(planner: &'a dyn Planner, change: Option<&'a Change>, brief:
         brief,
         page: None,
         base_url: "http://localhost:3000",
+        app: None,
         hint: None,
         stages: None,
         log,

@@ -26,7 +26,7 @@ Four properties, each one a decision already taken. Each is a reason to say no t
 
 ## What we are not
 
-Hosted service · telemetry · native desktop, mobile or terminal surfaces · timeline video editing · native Windows · preview-deployment Target Apps. These stay out of scope until this charter is revised. The most tempting one is a hosted tier; it breaks properties 1 and 2 and would need its own product.
+Hosted service · telemetry · native desktop or terminal surfaces · timeline video editing · native Windows · preview-deployment Target Apps. These stay out of scope until this charter is revised. Mobile apps (Android, iOS) and mobile web came into scope on 2026-11-28 ([ADR 0013](./adr/0013-mobile-apps-as-a-platform.md)). The most tempting one is a hosted tier; it breaks properties 1 and 2 and would need its own product.
 
 ## Where we are (2026-11-20)
 

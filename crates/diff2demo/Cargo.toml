@@ -13,6 +13,7 @@ d2d-types.workspace = true
 serde_json.workspace = true
 d2d-ai = { path = "../d2d-ai" }
 d2d-cdp = { path = "../d2d-cdp" }
+d2d-android = { path = "../d2d-android" }
 d2d-kokoro = { path = "../d2d-kokoro" }
 d2d-media = { path = "../d2d-media" }
 d2d-setup = { path = "../d2d-setup" }

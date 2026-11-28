@@ -14,7 +14,7 @@ Usage
   diff2demo init     [--yes] [--force]                                   write diff2demo.config.json
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
   diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
-  diff2demo setup    [--yes] [--only voice|chromium|ffmpeg]              download what is not in the binary (voice runtime and model, Chromium, ffmpeg)
+  diff2demo setup    [--yes] [--only voice|chromium|ffmpeg|adb]          download what is not in the binary (voice runtime and model, Chromium, ffmpeg, adb)
   diff2demo planner  [--planner P[:MODEL]] [--planner-url URL] [--yes] [--no-test]   guided setup: choose the planner, save its key, test it
   diff2demo voices   [list | get <voice…|all>]                           list Kokoro voices; download more (about 0.5 MB each)
   diff2demo doctor   [--json] [--fix] [--online] [options]               check every prerequisite of the configured Demo path
@@ -30,6 +30,7 @@ Options (override diff2demo.config.json)
   --endpoint URL        attach: CDP endpoint of your Chrome; remote: CDP endpoint of the browser service
   --headed              launch: show the browser
   --profile NAME        Auth Profile to record as (launch/remote)
+  --device PHONE        show the web app as a phone: iphone-16, iphone-16-pro-max, iphone-se, pixel-8, galaxy-s24, ipad-mini
   --voice P[:VOICE]     kokoro | say | openai | elevenlabs, e.g. say:Samantha
   --planner P[:MODEL]   anthropic | openai | openrouter | claude-code, e.g. openrouter:meta/muse-spark-1.3-contributor
   --planner-url URL     OpenAI-compatible endpoint (e.g. http://localhost:11434/v1 for Ollama)
@@ -65,6 +66,7 @@ pub struct Flags {
     pub online: bool,
     pub only: Option<String>,
     pub no_test: bool,
+    pub device: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -74,9 +76,9 @@ pub struct Parsed {
     pub positionals: Vec<String>,
 }
 
-const VALUE_FLAGS: [&str; 17] = [
+const VALUE_FLAGS: [&str; 18] = [
     "repo", "range", "brief", "plan", "out", "retake", "hint", "url", "start", "browser", "endpoint", "profile", "voice", "planner",
-    "planner-url", "port", "only",
+    "planner-url", "port", "only", "device",
 ];
 const BOOL_FLAGS: [&str; 11] = ["uncommitted", "headed", "yes", "force", "no-open", "help", "version", "json", "fix", "online", "no-test"];
 
@@ -151,6 +153,7 @@ fn set_value(f: &mut Flags, n: &str, v: String) {
         "planner-url" => f.planner_url = v,
         "port" => f.port = v,
         "only" => f.only = v,
+        "device" => f.device = v,
         _ => {}
     }
 }
@@ -233,6 +236,12 @@ pub fn settings(f: &Flags, file: Option<ProjectConfig>, repo: &std::path::Path) 
     }
     if let Some(p) = &f.profile {
         c.auth_profile = Some(p.clone());
+    }
+    if let Some(d) = &f.device {
+        if d2d_types::device::device_preset(d).is_none() {
+            return Err(Error(format!("--device: unknown phone \"{d}\" (known: {})", d2d_types::device::device_names())));
+        }
+        c.device = Some(d.clone());
     }
     if let Some(v) = &f.voice {
         let (provider, voice) = v.split_once(':').map_or((v.as_str(), None), |(p, n)| (p, Some(n)));
