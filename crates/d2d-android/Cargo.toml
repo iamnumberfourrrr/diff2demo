@@ -1,0 +1,10 @@
+[package]
+name = "d2d-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Films Android apps over adb: UIAutomator hierarchy, selectors, input and screenrecord (ADR 0013)."
+
+[dependencies]
+d2d-types.workspace = true
+d2d-cdp = { path = "../d2d-cdp" }

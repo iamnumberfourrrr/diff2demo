@@ -23,6 +23,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "d2d-android"
+version = "0.4.0"
+dependencies = [
+ "d2d-cdp",
+ "d2d-types",
+]
+
+[[package]]
 name = "d2d-api"
 version = "0.4.0"
 dependencies = [
