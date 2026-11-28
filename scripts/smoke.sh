@@ -6,7 +6,7 @@
 #
 # Needs: curl, jq, git, espeak-ng (the default voice), and network for `setup` unless SMOKE_HOME is set.
 # SMOKE_HOME=<dir>  reuse that user directory (models, Chrome, ffmpeg already there) instead of a fresh one that
-#                   `setup --yes` fills. CI uses the fresh one; a developer re-running locally can skip the downloads.
+#                   `setup --yes` fills. A release run uses the fresh one; a developer re-running locally can skip the downloads.
 set -euo pipefail
 
 bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")

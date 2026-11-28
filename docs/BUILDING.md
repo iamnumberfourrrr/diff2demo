@@ -90,12 +90,11 @@ The render writes `demo.mp4`, `.srt`, `.preview.gif`, `.guide.md` + `.guide/`, `
 
 1. Set the version once in the root `Cargo.toml` (`[workspace.package] version`). `diff2demo --version` prints it.
 2. Commit, then tag and push: `git tag v0.4.0 && git push origin v0.4.0`.
-3. `.github/workflows/rust.yml` does the rest on a `v*` tag:
-   - `ui` job: builds `crates/d2d-ui/dist` once (the wasm is platform independent) and uploads it as an artifact.
-   - `test` job: `cargo test --workspace --exclude d2d-ui --exclude demo-app` on linux x64, linux arm64, macOS arm64 and macOS x64, with the UI artifact, ffmpeg and the demo-app in place.
-   - `smoke` job: on each of the four platforms, `cargo build --release -p diff2demo -p demo-app`, then `scripts/smoke.sh` in a fresh user directory (`setup --yes`, `doctor`, the embedded Studio UI, a full Kokoro render of `examples/demo-app/smoke.plan.json`, `stats`). It writes `metrics-<platform>.json` (binary size, render wall time per Demo minute); on a tag, `scripts/compare-metrics.sh` prints the change against the previous release and warns above 10 %. It also runs weekly, because Chrome and the pinned downloads drift without a commit of ours.
-   - `release` job (tags only): attaches `diff2demo-<platform>` (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`), its `.sha256` and the metrics file to the GitHub Release.
-4. To release by hand: `scripts/release.sh` on each platform, then attach `target/release/diff2demo` renamed as above plus its SHA-256.
+3. There is no CI: the GitHub Actions workflow was removed (2026-11-28) to stay within the Actions limit. On each platform you release (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`):
+   - `cargo test --workspace --exclude d2d-ui --exclude demo-app` (with ffmpeg on PATH and `cargo build -p demo-app` done first).
+   - `scripts/release.sh`, then `cargo build --release -p demo-app` and `scripts/smoke.sh target/release/diff2demo target/release/demo-app metrics-<platform>.json` in a fresh user directory (leave `SMOKE_HOME` unset). On Ubuntu 23.10+, Chrome for Testing needs unprivileged user namespaces (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`), or it aborts with "No usable sandbox!".
+   - `scripts/compare-metrics.sh <previous metrics> metrics-<platform>.json` to see the change against the last release.
+   - Attach `target/release/diff2demo` renamed `diff2demo-<platform>`, its `.sha256` (`shasum -a 256`) and the metrics file to the GitHub Release of the tag.
 
 Installing a release: `install.sh` (repository root) downloads `diff2demo-<platform>` and its checksum, verifies it, installs to `~/.local/bin` and runs `setup` and `doctor`. While the repository is private, set `GITHUB_TOKEN` or sign in with `gh`; once it is public no token is needed.
 
@@ -116,11 +115,11 @@ As of 2026-11-20, on **macOS arm64 only**.
 - A hosted planner (OpenRouter) and the `claude` CLI planner, live.
 - `install.sh` against a local server: install, checksum mismatch (nothing installed), missing asset.
 
+**From the GitHub Actions runs on 2026-11-27, before the workflow was removed:** the test job passed on linux x64, linux arm64, macOS arm64 (`macos-15`) and macOS x64 (`macos-15-intel`). Two timing-sensitive tests failed once each and passed on other runs: `d2d-http` `a_stream_notices_the_client_leaving` and `d2d-studio` `live_stream_sends_the_latest_frame_to_a_new_viewer`. `scripts/smoke.sh` with `setup --yes` from an empty user directory (Chrome for Testing, ffmpeg and the Kokoro pieces all downloaded fresh, then a full render) passed on all four platforms; linux arm64 needed the AppArmor setting above. The ONNX Runtime now comes from the PyPI wheels; the GitHub release archives return 404.
+
 **Not verified:**
 
-- The GitHub Actions workflow has never run. The `macos-15-intel` runner label is a guess; if it does not exist, drop `darwin-x64`.
-- Anything on Linux or macOS x86_64. The pinned ONNX Runtime archives for those platforms were never downloaded, and the Kokoro FFI's `libdl` link attribute was only exercised on macOS arm64.
-- `setup --yes` from an empty user directory (the smoke test reused downloaded pieces) and `install.sh` against a real release.
+- `install.sh` against a real release (no release has been published).
 - Studio: planning from commits, the Storyboard tab, rejecting a Repair, the login window, the git controls, cancelling a job.
 - The Anthropic and OpenAI-compatible planners against a live API (wire format only).
 - Combobox rendering in the page snapshot (`d2d-cdp`) against a reference.
