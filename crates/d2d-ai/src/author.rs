@@ -98,7 +98,8 @@ pub struct PlanRequest<'a> {
     pub change: Option<&'a Change>,
     /// What to show (GLOSSARY: Brief), when there is no Change.
     pub brief: Option<&'a str>,
-    /// Accessibility snapshot of the start page, so a Brief's selectors and paths come from the app as it is.
+    /// Accessibility snapshots of the start page and the pages it links to, so a Brief's selectors and paths come
+    /// from the app as it is.
     pub page: Option<&'a str>,
     pub base_url: &'a str,
     /// A native app, when the Demo films one instead of a web page (ADR 0013).
@@ -181,7 +182,7 @@ Verify every selector against the NEW source code.
 fn brief_prompt(r: &PlanRequest<'_>, brief: &str, hint: &str, stages: &str) -> String {
     let page = match r.page {
         Some(p) if !p.is_empty() => format!(
-            "\nThe start page as it is now (accessibility snapshot; links show their /url):\n<page>\n{p}\n</page>\n"
+            "\nThe start page as it is now, then the pages it links to (accessibility snapshots; links show their /url):\n<page>\n{p}\n</page>\n"
         ),
         _ => String::new(),
     };
@@ -197,8 +198,9 @@ What to show (the author's Brief): {brief}
 Return JSON shaped like:
 {PLAN_SHAPE}
 {actions}
-Take selectors and goto paths from the page snapshot (role=…[name="…"], text=…, link /url values) or, when the folder holds the source, from the code.
-Only use pages you can see linked from the snapshot or find in the source; do not invent routes.
+Take selectors and goto paths from the page snapshots (role=…[name="…"], text=…, link /url values) or, when the folder holds the source, from the code.
+A selector only works on the page whose snapshot shows it: reach that page first, by clicking its link or with goto.
+Only use pages you can see in the snapshots or find in the source; do not invent routes.
 {RULES}
 - Follow the Brief in a natural user flow. Undo changes to saved data before the end if the demo makes any."##,
     )

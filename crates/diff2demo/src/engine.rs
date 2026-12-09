@@ -139,7 +139,7 @@ impl Engine for RealEngine {
     }
 
     fn snapshot_page(&self, browser: &BrowserConfig, session: &SessionSettings, url: &str, _cancel: &Cancel) -> Result<String> {
-        d2d_cdp::snapshot::snapshot_page(browser, session_options(browser, session)?, url)
+        d2d_cdp::snapshot::explore_pages(browser, session_options(browser, session)?, url, &|_| {})
     }
 
     fn plan(&self, req: &PlanRequest, log: &Log, cancel: &Cancel) -> Result<Planned> {
