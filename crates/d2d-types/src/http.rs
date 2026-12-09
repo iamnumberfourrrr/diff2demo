@@ -142,6 +142,51 @@ pub fn post_json(url: &str, headers: &[(String, String)], body: &serde_json::Val
     r.json()
 }
 
+/// One part of a multipart form.
+pub enum FormPart<'a> {
+    Text(&'a str),
+    File(&'a Path),
+}
+
+/// POST a multipart form, expect a 2xx, return the parsed JSON body. Text parts are sent as they are (curl's
+/// `form-string`), so a value that starts with `@` or `<` is text, never a file to read.
+pub fn post_form(url: &str, headers: &[(String, String)], parts: &[(&str, FormPart<'_>)], timeout_secs: u64) -> Result<serde_json::Value> {
+    let mut cfg = format!("url = {}\nrequest = \"POST\"\n", quote(url));
+    for (k, v) in headers {
+        cfg.push_str(&format!("header = {}\n", quote(&format!("{k}: {v}"))));
+    }
+    for (name, part) in parts {
+        match part {
+            FormPart::Text(v) => cfg.push_str(&format!("form-string = {}\n", quote(&format!("{name}={v}")))),
+            // A path is quoted for curl's form syntax, which splits on `;` and `,` otherwise.
+            FormPart::File(p) => {
+                let path = p.display().to_string().replace('\\', r"\\").replace('"', r#"\""#);
+                cfg.push_str(&format!("form = {}\n", quote(&format!("{name}=@\"{path}\""))));
+            }
+        }
+    }
+    let tmp = std::env::temp_dir();
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let body_out = tmp.join(format!("d2d-form-{}-{}-{}.out", std::process::id(), now_millis(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    cfg.push_str(&format!("output = {}\n", quote(&body_out.display().to_string())));
+    cfg.push_str(&format!("max-time = {}\n", if timeout_secs == 0 { 300 } else { timeout_secs }));
+    cfg.push_str("write-out = \"%{http_code}\"\n");
+    let mut cmd = curl();
+    cmd.arg("--location");
+    let out = run_curl(cmd, &cfg);
+    let body = std::fs::read(&body_out).unwrap_or_default();
+    let _ = std::fs::remove_file(&body_out);
+    let out = out?;
+    if !out.status.success() {
+        return Err(Error(format!("POST {url}: {}", String::from_utf8_lossy(&out.stderr).trim())));
+    }
+    let status: u16 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0);
+    if !(200..300).contains(&status) {
+        return Err(Error(format!("{url} answered {status}: {}", String::from_utf8_lossy(&body).chars().take(500).collect::<String>())));
+    }
+    Ok(serde_json::from_slice(&body)?)
+}
+
 /// GET a URL to a file (following redirects), showing curl's progress bar on stderr when `progress`.
 /// Written to `<dest>.part` first, so an interrupted download never looks finished.
 pub fn download(url: &str, dest: &Path, headers: &[(String, String)], progress: bool) -> Result<()> {

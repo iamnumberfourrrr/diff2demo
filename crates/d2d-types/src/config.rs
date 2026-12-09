@@ -84,6 +84,18 @@ pub struct PlannerConfig {
     pub base_url: Option<String>,
 }
 
+/// Who turns a Talk-through's sound into words: an OpenAI-compatible `/v1/audio/transcriptions` endpoint.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriberConfig {
+    /// Default `whisper-1`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub model: Option<String>,
+    /// Another server speaking the same API, e.g. a local Whisper server at `http://localhost:8000`. Default: OpenAI.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub base_url: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectConfig {
@@ -117,6 +129,9 @@ pub struct ProjectConfig {
     pub voice: Option<VoiceConfig>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub planner: Option<PlannerConfig>,
+    /// Talk-through: who transcribes what the author says while teaching.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub transcriber: Option<TranscriberConfig>,
     /// Most Repairs per recording run.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub repair_attempts: Option<u32>,
@@ -139,6 +154,7 @@ impl ProjectConfig {
             auth_profile: None,
             voice: None,
             planner: None,
+            transcriber: None,
             repair_attempts: None,
             out_width: None,
         }
