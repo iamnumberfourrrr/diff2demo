@@ -10,6 +10,7 @@ pub mod error;
 pub mod http;
 pub mod ledger;
 pub mod plan;
+pub mod taught;
 pub mod user;
 pub mod util;
 

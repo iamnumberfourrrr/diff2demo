@@ -758,7 +758,7 @@ fn origin_end(url: &str) -> Option<usize> {
 
 /// Where Teach sends `goto`: the path when the page is on the Target App's origin, else the whole URL. The origin test
 /// compares text (scheme, host and port, ignoring case) where TS used `new URL(...).origin`.
-fn goto_path(url: &str, base: &str) -> String {
+pub(crate) fn goto_path(url: &str, base: &str) -> String {
     let same_origin = match (origin_end(url), origin_end(base)) {
         (Some(end), Some(base_end)) => url[..end].eq_ignore_ascii_case(&base[..base_end]),
         _ => false,

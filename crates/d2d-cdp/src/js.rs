@@ -300,6 +300,12 @@ pub const OVERLAY: &str = r##"(() => {
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', install); else install();
 })();"##;
 
+/// The selector engine's source, for code that installs it in a page itself (the Teach watcher of a browser window
+/// the author drives). Evaluating it twice is harmless: it returns at once when the realm already has it.
+pub fn engine_source() -> &'static str {
+    ENGINE
+}
+
 /// Expression that resolves `parts` (the `>>`-separated steps of one frame's selector) and returns the geometry
 /// of every match. The matches stay on `window.__d2d_hits` for later index-based calls.
 pub fn query_expr(parts: &[String]) -> String {

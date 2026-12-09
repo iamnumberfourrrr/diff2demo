@@ -171,6 +171,42 @@ pub fn open_session(cfg: &BrowserConfig, opts: SessionOptions) -> Result<Session
     }
 }
 
+/// A page the author drives by hand while diff2demo watches (Teach in a browser window, `diff2demo teach`).
+/// Nothing is emulated, so the app looks as it does to the author.
+/// - `attach`: a new tab in the author's own Chrome, brought to the front, with that browser's sign-in.
+/// - anything else: a Chrome window we start (visible unless `headed` is `false`), signed in from `auth`.
+pub fn open_hand_session(cfg: &BrowserConfig, auth: Option<&State>) -> Result<Session> {
+    if matches!(cfg.source, BrowserSource::Attach) {
+        let ep = non_empty(cfg.endpoint.as_deref()).unwrap_or("auto");
+        let (conn, target) = attach_tab(ep)?;
+        let browser = conn.browser();
+        let page = match Page::new(conn.attach(&target)?, target.clone()) {
+            Ok(p) => p,
+            Err(e) => {
+                close_target(&browser, &target);
+                return Err(e);
+            }
+        };
+        let _ = page.session.call("Page.bringToFront", json!({}));
+        let dpr = page.evaluate("devicePixelRatio").ok().and_then(|v| v.as_f64()).filter(|d| *d > 0.0).unwrap_or(1.0);
+        let viewport = window_size(&page).unwrap_or(DEFAULT_VIEWPORT);
+        return Ok(Session { page, viewport, dpr, conn, context_id: None, target_id: Some(target), _proc: ProcGuard::default() });
+    }
+    let (conn, proc) = start_chrome(cfg.headed.unwrap_or(true), None)?;
+    let mut s = fresh_page(conn, proc, auth, None)?;
+    if let Some(v) = window_size(&s.page) {
+        s.viewport = v;
+    }
+    Ok(s)
+}
+
+/// The page's own size in CSS px, when it reports one.
+fn window_size(page: &Page) -> Option<Viewport> {
+    let v = page.evaluate("[innerWidth, innerHeight]").ok()?;
+    let n = |i: usize| v.get(i).and_then(Value::as_f64).filter(|x| *x >= 1.0).map(|x| x as u32);
+    Some(Viewport { width: n(0)?, height: n(1)? })
+}
+
 /// A visible Chrome on a blank page with no emulation, for the author to sign in. `auth::open_login` drives it.
 pub(crate) fn open_login_session() -> Result<Session> {
     let (conn, proc) = start_chrome(true, None)?;
@@ -349,24 +385,8 @@ fn plain_user_agent(browser: &CdpSession) -> Option<String> {
 
 /// Attaches to the author's running Chrome: `auto` reads its DevToolsActivePort, anything else is a CDP endpoint.
 fn attach(endpoint: &str, wanted: Viewport) -> Result<Session> {
-    let own = endpoint == "auto";
-    let ws = if own { own_chrome_ws()? } else { attach_ws(endpoint)? };
-    let timeout = if own { OWN_CONNECT_TIMEOUT } else { CONNECT_TIMEOUT };
-    let conn = Conn::connect_ws(&ws, timeout).map_err(|e| {
-        let why = first_line(&e.0);
-        if own {
-            err!("Couldn't connect to your Chrome ({why}). {OWN_CHROME_HELP}")
-        } else {
-            err!("Couldn't connect to {endpoint} ({why}). {}", attach_help())
-        }
-    })?;
+    let (conn, target) = attach_tab(endpoint)?;
     let browser = conn.browser();
-    let target = browser
-        .call("Target.createTarget", json!({"url": "about:blank"}))
-        .and_then(|v| str_field(&v, "targetId"))
-        .map_err(|e| {
-            err!("{ws} accepted the connection but could not open a tab ({}). {}", first_line(&e.0), attach_help())
-        })?;
     let built = (|| -> Result<(Page, Viewport, f64)> {
         let page = Page::new(conn.attach(&target)?, target.clone())?;
         // The tab's real surface bounds the viewport: a larger emulated viewport would be cropped.
@@ -394,6 +414,29 @@ fn attach(endpoint: &str, wanted: Viewport) -> Result<Session> {
             Err(e)
         }
     }
+}
+
+/// Connects to the author's Chrome and opens our own tab in it. Returns the connection and the tab's target id.
+fn attach_tab(endpoint: &str) -> Result<(Conn, String)> {
+    let own = endpoint == "auto";
+    let ws = if own { own_chrome_ws()? } else { attach_ws(endpoint)? };
+    let timeout = if own { OWN_CONNECT_TIMEOUT } else { CONNECT_TIMEOUT };
+    let conn = Conn::connect_ws(&ws, timeout).map_err(|e| {
+        let why = first_line(&e.0);
+        if own {
+            err!("Couldn't connect to your Chrome ({why}). {OWN_CHROME_HELP}")
+        } else {
+            err!("Couldn't connect to {endpoint} ({why}). {}", attach_help())
+        }
+    })?;
+    let browser = conn.browser();
+    let target = browser
+        .call("Target.createTarget", json!({"url": "about:blank"}))
+        .and_then(|v| str_field(&v, "targetId"))
+        .map_err(|e| {
+            err!("{ws} accepted the connection but could not open a tab ({}). {}", first_line(&e.0), attach_help())
+        })?;
+    Ok((conn, target))
 }
 
 /// The WebSocket for an attach endpoint, with the error wording the author sees for each failure.
