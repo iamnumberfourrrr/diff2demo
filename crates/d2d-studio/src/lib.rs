@@ -88,6 +88,7 @@ pub fn start_studio(o: StudioOptions) -> Result<StudioHandle> {
         live: live.clone(),
         watcher,
         logins: Mutex::new(HashMap::new()),
+        teaching: Mutex::new(HashMap::new()),
     });
     for repo in store::read_registry()? {
         studio.watcher.watch(&repo);
@@ -131,6 +132,7 @@ impl StudioHandle {
     pub fn close(self) {
         self.stop.store(true, Ordering::SeqCst);
         self.studio.live.close_all();
+        self.studio.close_teaching();
         self.studio.watcher.close();
         self.studio.env.stop_apps();
         self.studio.bus.close();

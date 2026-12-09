@@ -14,8 +14,9 @@ use d2d_cdp::browser::SessionOptions;
 use d2d_media::{Clip, FfmpegPath, RecordReport, Recording, create_voice_with};
 use d2d_run::record::{RecordOptions, RecordProgress as RunProgress, RepairDecision as RunDecision, SetupState, TakeRunState, record_takes};
 use d2d_studio::engine::{
-    Engine, LiveOptions, LivePage, LoginWindow, NarrationRequest, PlanRequest, PlanSource, Planned, RecordObserver, RecordProgress,
-    RecordRequest, RepairDecision, SessionSettings, TargetApp, cancelled,
+    Engine, ImportedPlan, LiveOptions, LivePage, LoginWindow, NarrationRequest, PlanRequest, PlanSource, Planned, RecordObserver,
+    RecordProgress, RecordRequest, RepairDecision, RewriteRequest, Rewritten, SessionSettings, TargetApp, TaughtPlan, TeachOptions,
+    TeachWindow, cancelled,
 };
 use d2d_types::config::{BrowserConfig, BrowserSource, PlannerConfig, PlannerProviderId, ProjectConfig, VoiceConfig};
 use d2d_types::plan::Plan;
@@ -26,6 +27,33 @@ use d2d_types::{Cancel, Error, Log, Result};
 const APP_TIMEOUT_S: u64 = 90;
 
 pub struct RealEngine;
+
+/// A teach window of the Studio: the CLI's `teach` session, ending in a Plan with Narration when a planner can
+/// write it.
+struct Taught {
+    session: crate::teach::Session,
+    config: ProjectConfig,
+    repo: PathBuf,
+}
+
+impl TeachWindow for Taught {
+    fn status(&self) -> (usize, usize, bool) {
+        self.session.status()
+    }
+
+    fn finish(&self, title: &str) -> Result<TaughtPlan> {
+        let log: Log = Arc::new(|_| {});
+        let (mut plan, mut notes) = self.session.finish(title, &log)?;
+        if let Some(why) = crate::teach::fill_narration(&mut plan, &self.config, &self.repo, &log, &Cancel::new()) {
+            notes.push(format!("The Steps have no Narration yet ({why}): write the lines, or use Draft Narration"));
+        }
+        Ok(TaughtPlan { plan, notes })
+    }
+
+    fn cancel(&self) {
+        self.session.cancel();
+    }
+}
 
 fn planner_for(config: &ProjectConfig) -> Result<Box<dyn Planner>> {
     let keys = load_keys();
@@ -203,6 +231,26 @@ impl Engine for RealEngine {
             cancel,
         })?;
         Ok(lines.into_iter().map(|n| StepNarration { step: n.step as u32, text: n.text }).collect())
+    }
+
+    fn rewrite(&self, req: &RewriteRequest, log: &Log, cancel: &Cancel) -> Result<Rewritten> {
+        let plan = crate::teach::rewrite_with(req.config, req.repo, req.plan, req.say, log, cancel)?;
+        let changes = crate::teach::changes(req.plan, &plan);
+        Ok(Rewritten { plan, changes })
+    }
+
+    fn import_plan(&self, name: &str, text: &str, base_url: &str) -> Result<ImportedPlan> {
+        let got = d2d_ai::import::import(name, text, Some(base_url))?;
+        let mut notes = got.notes;
+        if let Some(origin) = got.origin.filter(|o| !base_url.starts_with(o.as_str())) {
+            notes.push(format!("it was made on {origin}; the Plan will be filmed on {base_url}"));
+        }
+        Ok(ImportedPlan { plan: got.plan, source: got.source.to_string(), notes })
+    }
+
+    fn open_teach_window(&self, o: &TeachOptions) -> Result<Arc<dyn TeachWindow>> {
+        let session = crate::teach::Session::open(o.config, o.start_path, o.talk)?;
+        Ok(Arc::new(Taught { session, config: o.config.clone(), repo: o.repo.to_path_buf() }))
     }
 
     fn record(&self, req: &RecordRequest, plan: &mut Plan, obs: &dyn RecordObserver, log: &Log, cancel: &Cancel) -> Result<RecordReport> {

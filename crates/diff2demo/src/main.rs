@@ -129,6 +129,7 @@ fn doctor(repo: &Path, f: &args::Flags) -> Result<u8> {
         doctor::chrome(&ctx),
         doctor::attach(&ctx),
         doctor::voice(&ctx),
+        doctor::talk(&ctx),
         planner,
         doctor::port(&ctx),
         doctor::secrets(&ctx),

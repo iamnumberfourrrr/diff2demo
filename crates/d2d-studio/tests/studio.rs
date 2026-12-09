@@ -329,6 +329,93 @@ fn demo_creation_plan_and_delete() {
 }
 
 #[test]
+fn import_previews_then_creates_a_draft_demo() {
+    let repo = scratch("repo");
+    configure(&repo);
+    let h = Harness::new(|_| {});
+    let pid = h.project(&repo);
+    let file = json!({ "name": "tour.spec.ts", "text": "test('tour', async ({ page }) => {});" });
+
+    let preview = h.ok("POST", &format!("/api/projects/{pid}/import"), Some(file.clone()));
+    assert_eq!(preview["source"], "Playwright test");
+    assert_eq!(preview["steps"], 2);
+    assert_eq!(preview["notes"], json!(["one thing was left out"]));
+    h.fails("POST", &format!("/api/projects/{pid}/import"), Some(json!({ "name": "x", "text": " " })), 400, "Choose a Chrome Recorder export");
+
+    let demo = h.ok("POST", &format!("/api/projects/{pid}/demos"), Some(json!({ "import": file })));
+    let did = demo["id"].as_str().expect("demo id");
+    assert_eq!(h.state(did), "draft");
+    let detail = h.ok("GET", &format!("/api/demos/{did}"), None);
+    assert_eq!(detail["plan"]["steps"].as_array().map(Vec::len), Some(2));
+    assert!(h.calls().iter().any(|c| c == "import:tour.spec.ts"));
+
+    h.engine.fail("import", "tour.spec.ts is not a recording or a test diff2demo can read");
+    h.fails("POST", &format!("/api/projects/{pid}/demos"), Some(json!({ "import": file })), 400, "not a recording or a test");
+}
+
+#[test]
+fn teaching_in_a_browser_window_ends_in_a_draft_demo() {
+    let repo = scratch("repo");
+    configure(&repo);
+    let h = Harness::new(|_| {});
+    let pid = h.project(&repo);
+    let start = format!("/api/projects/{pid}/teach");
+
+    h.fails("POST", &start, Some(json!({ "title": " " })), 400, "\"title\" must be a non-empty string");
+    h.fails("POST", &start, Some(json!({ "title": "Tour", "startPath": "tasks" })), 400, "The start page is a path");
+
+    let started = h.ok("POST", &start, Some(json!({ "title": "Tour", "startPath": "/tasks", "talk": true })));
+    let id = started["teachId"].as_str().expect("teach id");
+    assert!(h.calls().iter().any(|c| c == "teach:/tasks:talk"), "{:?}", h.calls());
+    let status = h.ok("GET", &format!("/api/teach/{id}"), None);
+    assert_eq!(status["done"], true);
+    assert_eq!(status["step"], 2);
+
+    let finished = h.ok("POST", &format!("/api/teach/{id}/finish"), None);
+    assert_eq!(finished["notes"], json!(["cut where you pressed New Step"]));
+    assert_eq!(finished["demo"]["title"], "Tour");
+    let did = finished["demo"]["id"].as_str().expect("demo id");
+    assert_eq!(h.state(did), "draft");
+    let detail = h.ok("GET", &format!("/api/demos/{did}"), None);
+    assert_eq!(detail["plan"]["steps"][0]["narration"], "");
+    h.fails("POST", &format!("/api/teach/{id}/finish"), None, 404, "already closed");
+
+    // A window the author gives up on leaves no Demo behind.
+    let again = h.ok("POST", &start, Some(json!({ "title": "Tour" })));
+    let id = again["teachId"].as_str().expect("teach id");
+    h.ok("DELETE", &format!("/api/teach/{id}"), None);
+    h.fails("GET", &format!("/api/teach/{id}"), None, 404, "already closed");
+
+    h.engine.fail("teach", "Chrome was not found");
+    h.fails("POST", &start, Some(json!({ "title": "Tour" })), 409, "Chrome was not found");
+}
+
+#[test]
+fn a_rewrite_answers_with_the_changed_plan_and_saves_nothing() {
+    let repo = scratch("repo");
+    configure(&repo);
+    let h = Harness::new(|_| {});
+    let pid = h.project(&repo);
+    let did = h.blank_demo(&pid);
+    let url = format!("/api/demos/{did}/rewrite");
+
+    h.fails("POST", &url, Some(json!({ "plan": plan_json(), "say": " " })), 400, "\"say\" must be a non-empty string");
+    let mut empty = plan_json();
+    empty["steps"] = json!([]);
+    h.fails("POST", &url, Some(json!({ "plan": empty, "say": "skip Step 2" })), 400, "no Steps to change");
+
+    let got = h.ok("POST", &url, Some(json!({ "plan": plan_json(), "say": "skip Step 2" })));
+    assert_eq!(got["plan"]["steps"].as_array().map(Vec::len), Some(1));
+    assert_eq!(got["changes"].as_array().map(Vec::len), Some(1));
+    assert!(h.calls().iter().any(|c| c == "rewrite:skip Step 2"));
+    let detail = h.ok("GET", &format!("/api/demos/{did}"), None);
+    assert_eq!(detail["plan"]["steps"], json!([]), "the view saves a Rewrite, not the route");
+
+    h.engine.fail("rewrite", "no planner\nsecond line");
+    h.fails("POST", &url, Some(json!({ "plan": plan_json(), "say": "skip Step 2" })), 502, "The planner could not change the Plan: no planner");
+}
+
+#[test]
 fn demo_from_brief_and_shas_plans_in_a_job() {
     let repo = scratch("repo");
     let sha = git_repo(&repo);

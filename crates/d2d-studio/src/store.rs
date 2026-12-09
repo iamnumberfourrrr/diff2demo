@@ -52,6 +52,9 @@ pub struct DemoMeta {
     /// The Brief it was planned from, when there was no Change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
+    /// How it was made when not planned: "Imported from tour.spec.ts", "Shown in a browser window".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_from: Option<String>,
     pub state: DemoState,
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -385,6 +388,7 @@ pub fn demo_summary(pid: &str, dir: &Path, meta: &DemoMeta) -> Result<DemoSummar
         title: meta.title.clone(),
         change: meta.change.as_ref().map(change_ref),
         brief: meta.brief.clone(),
+        made_from: meta.made_from.clone(),
         state: demo_state(meta, &takes),
         updated_at: meta.updated_at.clone(),
         steps: plan.as_ref().map_or(0, |p| p.steps.len() as u32),

@@ -28,9 +28,80 @@ pub enum CreateDemo {
         #[serde(skip_serializing_if = "Option::is_none", default)]
         hint: Option<String>,
     },
+    /// A Plan read from a Chrome Recorder export, a Playwright test or a Cypress test.
+    Import {
+        import: ImportFile,
+    },
     Blank {
         title: String,
     },
+}
+
+/// A file to Import: `POST /api/projects/:pid/import` reads it and says what it found, without creating a Demo.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ImportFile {
+    /// The file's name; its extension helps tell a recording from a test.
+    pub name: String,
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ImportPreview {
+    pub title: String,
+    /// What the file was read as, e.g. "Playwright test".
+    pub source: String,
+    pub steps: u32,
+    /// What was left out, and why.
+    pub notes: Vec<String>,
+}
+
+/// `POST /api/projects/:pid/teach`: open a browser window for the author to show the Demo in.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StartTeach {
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub start_path: Option<String>,
+    /// A Talk-through: listen to the microphone, and make what is said the Narration.
+    #[serde(default)]
+    pub talk: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeachStarted {
+    pub teach_id: String,
+}
+
+/// `GET /api/teach/:id`
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeachStatus {
+    pub actions: u32,
+    /// The Step the author is on, from 1.
+    pub step: u32,
+    /// The author pressed Done in the window, or closed it.
+    pub done: bool,
+}
+
+/// `POST /api/teach/:id/finish`
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TeachFinished {
+    pub demo: crate::DemoSummary,
+    pub notes: Vec<String>,
+}
+
+/// `POST /api/demos/:did/rewrite`: change the Plan the way `say` asks.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Rewrite {
+    pub plan: Plan,
+    pub say: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Rewritten {
+    pub plan: Plan,
+    /// One line per difference, in the author's Step numbers.
+    pub changes: Vec<String>,
 }
 
 /// `POST /api/projects/:pid/git/switch`

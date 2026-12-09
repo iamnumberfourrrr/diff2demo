@@ -65,6 +65,28 @@ pub fn fake_failure() -> Failure {
     }
 }
 
+/// A teach window whose author has already shown the fixture Plan and pressed Done.
+pub struct FakeTeachWindow {
+    plan: Plan,
+}
+
+impl crate::engine::TeachWindow for FakeTeachWindow {
+    fn status(&self) -> (usize, usize, bool) {
+        (self.plan.steps.iter().map(|s| s.actions.len()).sum(), self.plan.steps.len(), true)
+    }
+
+    fn finish(&self, title: &str) -> Result<crate::engine::TaughtPlan> {
+        let mut plan = self.plan.clone();
+        plan.title = title.to_string();
+        for s in &mut plan.steps {
+            s.narration.clear();
+        }
+        Ok(crate::engine::TaughtPlan { plan, notes: vec!["cut where you pressed New Step".into()] })
+    }
+
+    fn cancel(&self) {}
+}
+
 /// Scripted engine. Set the public fields, then wrap in `Arc` and pass to `StudioOptions`.
 #[derive(Default)]
 pub struct FakeEngine {
@@ -83,7 +105,7 @@ pub struct FakeEngine {
     /// Make `record` ask for a Repair decision on Step 0 (`fake_failure`).
     pub ask_repair: bool,
     /// Operations that fail, with their message. Keys: "commits", "changed", "detect",
-    /// "plan", "draft", "record", "narrate", "join", "outputs", "target", "login", "live".
+    /// "plan", "draft", "record", "narrate", "join", "outputs", "target", "login", "live", "rewrite", "import", "teach".
     pub fails: Mutex<Vec<(&'static str, String)>>,
     /// Every Live Page opened so far, so tests can drive it.
     pub pages: Mutex<Vec<Arc<FakeLivePage>>>,
@@ -174,6 +196,32 @@ impl Engine for FakeEngine {
             .iter()
             .map(|&i| StepNarration { step: i as u32, text: format!("Narration for step {i}.") })
             .collect())
+    }
+
+    fn rewrite(&self, req: &crate::engine::RewriteRequest, _log: &Log, _cancel: &Cancel) -> Result<crate::engine::Rewritten> {
+        self.check("rewrite")?;
+        self.note(format!("rewrite:{}", req.say));
+        // The fake does what "skip the last Step" asks, whatever was said.
+        let mut plan = req.plan.clone();
+        let gone = plan.steps.pop();
+        let changes = gone.iter().map(|s| format!("Removed Step {}: {}", plan.steps.len() + 1, s.narration)).collect();
+        Ok(crate::engine::Rewritten { plan, changes })
+    }
+
+    fn import_plan(&self, name: &str, _text: &str, _base_url: &str) -> Result<crate::engine::ImportedPlan> {
+        self.check("import")?;
+        self.note(format!("import:{name}"));
+        Ok(crate::engine::ImportedPlan {
+            plan: self.plan.clone().unwrap_or_else(fixture_plan),
+            source: "Playwright test".into(),
+            notes: vec!["one thing was left out".into()],
+        })
+    }
+
+    fn open_teach_window(&self, o: &crate::engine::TeachOptions) -> Result<Arc<dyn crate::engine::TeachWindow>> {
+        self.check("teach")?;
+        self.note(format!("teach:{}{}", o.start_path, if o.talk { ":talk" } else { "" }));
+        Ok(Arc::new(FakeTeachWindow { plan: self.plan.clone().unwrap_or_else(fixture_plan) }))
     }
 
     fn record(

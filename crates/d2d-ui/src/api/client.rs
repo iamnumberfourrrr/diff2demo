@@ -3,9 +3,10 @@
 //! Errors are values (`Failure`), not exceptions: the UI shows `Failure::message` next to the action that failed.
 
 use d2d_api::body::{
-    Act, Acted, AddProject, Choose, CopyText, CreateDemo, DraftNarration, GitSwitch, LiveInputBody, LoginStarted,
-    Narrations, Navigate, Point, Record, Replay, Repair, SaveLiveAuthProfile, SetAuthProfile, SetStartPoint, StartLogin,
-    Teach,
+    Act, Acted, AddProject, Choose, CopyText, CreateDemo, DraftNarration, GitSwitch, ImportFile, ImportPreview,
+    LiveInputBody, LoginStarted, Narrations, Navigate, Point, Record, Replay, Repair, Rewrite, Rewritten,
+    SaveLiveAuthProfile, SetAuthProfile, SetStartPoint, StartLogin, StartTeach, Teach, TeachFinished, TeachStarted,
+    TeachStatus,
 };
 use d2d_api::live::{LiveInput, LiveResult, LiveTarget, PickVerb};
 use d2d_api::{
@@ -190,6 +191,38 @@ pub async fn plan_brief(pid: &str, brief: &str) -> Res<DemoSummary> {
 
 pub async fn create_blank_demo(pid: &str, title: &str) -> Res<DemoSummary> {
     post_json(&format!("/api/projects/{pid}/demos"), &CreateDemo::Blank { title: title.to_owned() }).await
+}
+
+/// What a recording or a test would import as; creates nothing.
+pub async fn import_preview(pid: &str, file: &ImportFile) -> Res<ImportPreview> {
+    post_json(&format!("/api/projects/{pid}/import"), file).await
+}
+
+pub async fn import_demo(pid: &str, file: &ImportFile) -> Res<DemoSummary> {
+    post_json(&format!("/api/projects/{pid}/demos"), &CreateDemo::Import { import: file.clone() }).await
+}
+
+/// Opens a browser window on the Target App and watches what the author shows in it.
+pub async fn start_teach(pid: &str, title: &str, start_path: &str, talk: bool) -> Res<TeachStarted> {
+    let start_path = Some(start_path.trim().to_owned()).filter(|p| !p.is_empty());
+    post_json(&format!("/api/projects/{pid}/teach"), &StartTeach { title: title.to_owned(), start_path, talk }).await
+}
+
+pub async fn teach_status(teach_id: &str) -> Res<TeachStatus> {
+    get(&format!("/api/teach/{teach_id}")).await
+}
+
+pub async fn finish_teach(teach_id: &str) -> Res<TeachFinished> {
+    post(&format!("/api/teach/{teach_id}/finish")).await
+}
+
+pub async fn cancel_teach(teach_id: &str) -> Res<Value> {
+    delete(&format!("/api/teach/{teach_id}")).await
+}
+
+/// A Rewrite: the Plan changed the way `say` asks. The caller writes it into the editor, which saves it.
+pub async fn rewrite_plan(did: &str, plan: &Plan, say: &str) -> Res<Rewritten> {
+    post_json(&format!("/api/demos/{did}/rewrite"), &Rewrite { plan: plan.clone(), say: say.to_owned() }).await
 }
 
 pub async fn git_switch(pid: &str, branch: &str) -> Res<ProjectDetail> {

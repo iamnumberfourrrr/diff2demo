@@ -4,6 +4,7 @@
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use d2d_ai::author::{NarrationRequest, RewriteRequest, draft_narration, rewrite_plan};
@@ -118,33 +119,88 @@ impl Drop for App {
     }
 }
 
+static TALKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A browser window being watched, with the microphone when it is a Talk-through. The CLI's `teach` and the
+/// Studio's "Show it in a browser" are both this.
+pub(crate) struct Session {
+    watch: Watch,
+    listening: Mutex<Option<Listening>>,
+    config: ProjectConfig,
+}
+
+impl Session {
+    /// Opens the window on `start_path`. Everything a Talk-through needs is checked before the window opens, so
+    /// the author never shows a Demo that cannot be written down afterwards.
+    pub(crate) fn open(config: &ProjectConfig, start_path: &str, talk: bool) -> Result<Session> {
+        if config.app.as_ref().is_some_and(|a| a.platform.is_native()) {
+            return Err(Error::new("Teaching in a browser window is for web apps; for a phone app, Teach on the Live Page in the Studio"));
+        }
+        let ffmpeg = if talk {
+            transcriber_ready(config.transcriber.as_ref(), &load_keys())?;
+            Some(FfmpegPath::resolve()?)
+        } else {
+            None
+        };
+        let browser = config.browser.clone().unwrap_or_default();
+        let watch = Watch::open(&WatchOptions { browser: &browser, auth_profile: config.auth_profile.as_deref(), base_url: &config.url, start_path })?;
+        let listening = match &ffmpeg {
+            Some(bin) => {
+                let n = TALKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let wav = std::env::temp_dir().join(format!("diff2demo-talk-{}-{n}.wav", std::process::id()));
+                Some(Listening::start(bin, &wav)?)
+            }
+            None => None,
+        };
+        Ok(Session { watch, listening: Mutex::new(listening), config: config.clone() })
+    }
+
+    /// Actions taught so far, the Step the author is on (from 1), and whether they pressed Done or closed the tab.
+    pub(crate) fn status(&self) -> (usize, usize, bool) {
+        let (actions, step) = self.watch.counts();
+        (actions, step, self.watch.is_done())
+    }
+
+    /// Stops watching (and listening), and returns the Plan and what the author should know about it. Steps have
+    /// Narration only after a Talk-through.
+    pub(crate) fn finish(&self, title: &str, log: &Log) -> Result<(Plan, Vec<String>)> {
+        let listening = self.listening.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let offset_ms = listening.as_ref().map(|l| l.started().saturating_duration_since(self.watch.started()).as_millis() as u64);
+        let taught = self.watch.finish();
+        let speech = match listening {
+            Some(l) => {
+                let file = l.stop()?;
+                log("• Writing down what you said …");
+                let spoken = transcribe(self.config.transcriber.as_ref(), &load_keys(), &file, offset_ms.unwrap_or(0));
+                let _ = std::fs::remove_file(&file);
+                Some(spoken?)
+            }
+            None => None,
+        };
+        let (plan, cut) = taught_plan(title, &taught, speech.as_deref())?;
+        let notes = taught_notes(&taught, cut, &plan);
+        Ok((plan, notes))
+    }
+
+    /// Closes the window and stops listening; what was taught is thrown away.
+    pub(crate) fn cancel(&self) {
+        if let Some(l) = self.listening.lock().unwrap_or_else(|e| e.into_inner()).take()
+            && let Ok(file) = l.stop()
+        {
+            let _ = std::fs::remove_file(file);
+        }
+        let _ = self.watch.finish();
+    }
+}
+
 pub fn teach(repo: &Path, f: &Flags) -> Result<u8> {
     let config = crate::args::settings(f, crate::load(repo)?, repo)?;
-    if config.app.as_ref().is_some_and(|a| a.platform.is_native()) {
-        return Err(Error::new("teach watches a browser window; for a phone app, Teach on the Live Page in the Studio"));
-    }
-    let keys = load_keys();
     let out = out_of(f)?;
     let plan_file = plan_path(&out);
     let log = crate::println_log();
     let cancel = Cancel::new();
-    // Everything a Talk-through needs is checked before the author starts showing.
-    let ffmpeg = if f.talk {
-        transcriber_ready(config.transcriber.as_ref(), &keys)?;
-        Some(FfmpegPath::resolve()?)
-    } else {
-        None
-    };
-
     let _app = App(d2d_run::server::start_target_app(&config.url, config.start.as_deref(), repo, &log, 90)?);
-    let browser = config.browser.clone().unwrap_or_default();
-    let start_path = f.start_path.as_deref().unwrap_or("/");
-    let watch = Watch::open(&WatchOptions { browser: &browser, auth_profile: config.auth_profile.as_deref(), base_url: &config.url, start_path })?;
-    let wav = std::env::temp_dir().join(format!("diff2demo-talk-{}.wav", std::process::id()));
-    let listening = match &ffmpeg {
-        Some(bin) => Some(Listening::start(bin, &wav)?),
-        None => None,
-    };
+    let session = Session::open(&config, f.start_path.as_deref().unwrap_or("/"), f.talk)?;
     println!("Show the Demo in the browser window, the way a viewer should see it.");
     if f.talk {
         println!("  Say what you are showing as you go: each thing you say becomes a Step and its Narration.");
@@ -159,26 +215,13 @@ pub fn teach(repo: &Path, f: &Flags) -> Result<u8> {
         let _ = std::io::stdin().lock().read_line(&mut line);
         let _ = tx.send(());
     });
-    while rx.try_recv().is_err() && !watch.is_done() {
+    while rx.try_recv().is_err() && !session.status().2 {
         std::thread::sleep(Duration::from_millis(200));
     }
-    let offset_ms = listening.as_ref().map(|l| l.started().saturating_duration_since(watch.started()).as_millis() as u64);
-    let taught = watch.finish();
-    drop(watch);
-    let speech = match listening {
-        Some(l) => {
-            let file = l.stop()?;
-            println!("• Writing down what you said …");
-            let spoken = transcribe(config.transcriber.as_ref(), &keys, &file, offset_ms.unwrap_or(0));
-            let _ = std::fs::remove_file(&file);
-            Some(spoken?)
-        }
-        None => None,
-    };
-
     let title = f.title.clone().unwrap_or_else(|| title_from(&plan_file));
-    let (mut plan, cut) = taught_plan(&title, &taught, speech.as_deref())?;
-    for n in taught_notes(&taught, cut, &plan) {
+    let (mut plan, notes) = session.finish(&title, &log)?;
+    drop(session);
+    for n in notes {
         println!("  {n}");
     }
     let why_silent = fill_narration(&mut plan, &config, repo, &log, &cancel);
@@ -294,6 +337,15 @@ pub(crate) fn rewrite_with(config: &ProjectConfig, repo: &Path, plan: &Plan, say
     })
 }
 
+/// A Step's Narration, or how many Actions it has when it says nothing yet.
+fn said(s: &d2d_types::plan::Step) -> String {
+    if s.narration.trim().is_empty() {
+        format!("(no Narration, {} Action{})", s.actions.len(), if s.actions.len() == 1 { "" } else { "s" })
+    } else {
+        s.narration.clone()
+    }
+}
+
 /// One line per difference between two Plans, in the author's Step numbers.
 pub(crate) fn changes(before: &Plan, after: &Plan) -> Vec<String> {
     let mut out = Vec::new();
@@ -303,7 +355,7 @@ pub(crate) fn changes(before: &Plan, after: &Plan) -> Vec<String> {
     let kept: Vec<Option<usize>> = after.steps.iter().map(|s| before.steps.iter().position(|b| b == s)).collect();
     for (i, s) in before.steps.iter().enumerate() {
         if !after.steps.contains(s) && !after.steps.iter().any(|a| a.narration == s.narration || (!s.actions.is_empty() && a.actions == s.actions)) {
-            out.push(format!("Removed Step {}: {}", i + 1, s.narration));
+            out.push(format!("Removed Step {}: {}", i + 1, said(s)));
         }
     }
     for (i, s) in after.steps.iter().enumerate() {
@@ -315,7 +367,7 @@ pub(crate) fn changes(before: &Plan, after: &Plan) -> Vec<String> {
                 match twin {
                     Some(was) if before.steps[was].narration != s.narration => out.push(format!("Step {}: new Narration: {}", i + 1, s.narration)),
                     Some(_) => out.push(format!("Step {}: Actions changed", i + 1)),
-                    None => out.push(format!("New Step {}: {}", i + 1, s.narration)),
+                    None => out.push(format!("New Step {}: {}", i + 1, said(s))),
                 }
             }
         }

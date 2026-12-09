@@ -192,6 +192,21 @@ pub fn ffmpeg() -> Check {
     }
 }
 
+/// A Talk-through needs someone to write the words down. Checked only when the config sets a `transcriber`, or an
+/// OpenAI key is there to be the default one: without either, nobody has asked for a Talk-through.
+pub fn talk(ctx: &Context) -> Check {
+    let cfg = ctx.config.and_then(|c| c.transcriber.as_ref());
+    match d2d_media::listen::transcriber_ready(cfg, ctx.keys) {
+        Ok(()) => {
+            let who = cfg.and_then(|c| c.base_url.clone()).filter(|u| !u.is_empty()).unwrap_or_else(|| "OpenAI".into());
+            let mic = std::env::var("DIFF2DEMO_MIC").ok().filter(|m| !m.is_empty()).unwrap_or_else(|| "the default microphone".into());
+            Check::ok("talk-through", format!("transcribed by {who}; listens to {mic}"))
+        }
+        Err(_) if cfg.is_none() => Check::skip("talk-through", "no transcriber set (only teach --talk needs one)"),
+        Err(e) => Check::fail("talk-through", e.0, "set OPENAI_API_KEY, or \"transcriber\": { \"baseUrl\": … } in the config"),
+    }
+}
+
 pub fn voice(ctx: &Context) -> Check {
     match ctx.voice() {
         VoiceProviderId::Kokoro => {

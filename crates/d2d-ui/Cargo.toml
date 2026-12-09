@@ -27,5 +27,5 @@ web-sys = { version = "0.3", default-features = false, features = [
     "Response", "RequestInit", "Location", "Storage", "MediaQueryList", "CssStyleDeclaration", "DomRect",
     "DomTokenList", "History",
     "AbortController", "AbortSignal", "Blob", "BlobPropertyBag", "Url", "ReadableStream", "ReadableStreamDefaultReader",
-    "RequestCache", "WheelEvent", "ClipboardEvent", "DataTransfer", "CompositionEvent", "Navigator", "Clipboard",
+    "RequestCache", "File", "FileList", "WheelEvent", "ClipboardEvent", "DataTransfer", "CompositionEvent", "Navigator", "Clipboard",
 ] }

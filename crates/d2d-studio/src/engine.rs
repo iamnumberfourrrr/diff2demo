@@ -88,6 +88,56 @@ pub struct NarrationRequest<'a> {
     pub snapshot: Option<&'a str>,
 }
 
+/// A Rewrite: change `plan` the way the author says.
+pub struct RewriteRequest<'a> {
+    pub repo: &'a Path,
+    pub config: &'a ProjectConfig,
+    pub plan: &'a Plan,
+    pub say: &'a str,
+}
+
+pub struct Rewritten {
+    pub plan: Plan,
+    /// One line per difference, in the author's Step numbers.
+    pub changes: Vec<String>,
+}
+
+/// A Plan read from a file (GLOSSARY: Import).
+pub struct ImportedPlan {
+    pub plan: Plan,
+    /// What the file was read as, e.g. "Playwright test".
+    pub source: String,
+    /// What was left out, and why.
+    pub notes: Vec<String>,
+}
+
+/// Teach in a browser window: where it opens and as whom.
+pub struct TeachOptions<'a> {
+    pub repo: &'a Path,
+    pub config: &'a ProjectConfig,
+    pub start_path: &'a str,
+    /// Listen to the microphone too (a Talk-through).
+    pub talk: bool,
+}
+
+/// What the author taught, as a Plan. Steps may have no Narration yet.
+pub struct TaughtPlan {
+    pub plan: Plan,
+    /// What the author should know: how the Steps were cut, clicks left out, a typed password.
+    pub notes: Vec<String>,
+}
+
+/// A browser window the author is showing the Demo in.
+pub trait TeachWindow: Send + Sync {
+    /// Actions taught so far, the Step the author is on (from 1), and whether they pressed Done or closed it.
+    fn status(&self) -> (usize, usize, bool);
+    /// Stops watching, closes the window and writes the Plan. With a Talk-through, what was said is transcribed
+    /// first. Called once.
+    fn finish(&self, title: &str) -> Result<TaughtPlan>;
+    /// Closes the window and throws away what was taught.
+    fn cancel(&self);
+}
+
 /// A Repair the author must accept or reject (`RepairDecision` in `takes.ts`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RepairDecision {
@@ -283,6 +333,16 @@ pub trait Engine: Send + Sync {
 
     /// `draftNarration`: one `{step, text}` per requested Step.
     fn draft_narration(&self, req: &NarrationRequest, cancel: &Cancel) -> Result<Vec<StepNarration>>;
+
+    /// A Rewrite: the Plan changed the way the author says, validated; unchanged Actions keep their Fingerprints.
+    fn rewrite(&self, req: &RewriteRequest, log: &Log, cancel: &Cancel) -> Result<Rewritten>;
+
+    /// Import: the Plan in a Chrome Recorder export, a Playwright test or a Cypress test. No browser, no planner.
+    fn import_plan(&self, name: &str, text: &str, base_url: &str) -> Result<ImportedPlan>;
+
+    /// Teach in a browser window: opens a visible window (or a tab in the author's Chrome, with the attach source)
+    /// at `start_path` and watches what the author does there.
+    fn open_teach_window(&self, o: &TeachOptions) -> Result<std::sync::Arc<dyn TeachWindow>>;
 
     // ---- filming and rendering ----
 

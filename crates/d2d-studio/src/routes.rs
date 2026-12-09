@@ -20,7 +20,7 @@ use d2d_types::{Cancel, Log};
 use serde_json::{json, Value};
 
 use crate::config_watch::ConfigWatcher;
-use crate::engine::{Engine, LoginWindow, NarrationRequest, PlanSource};
+use crate::engine::{Engine, LoginWindow, NarrationRequest, PlanSource, RewriteRequest, TeachOptions, TeachWindow};
 use crate::git;
 use crate::jobs::{events_response, Bus, Queue};
 use crate::live::{self, LiveHub};
@@ -44,6 +44,24 @@ pub struct Studio {
     pub(crate) live: LiveHub,
     pub(crate) watcher: ConfigWatcher,
     pub(crate) logins: Mutex<HashMap<String, Login>>,
+    pub(crate) teaching: Mutex<HashMap<String, Teaching>>,
+}
+
+/// A browser window the author is showing a Demo in, by the id `POST /api/projects/:pid/teach` returned.
+pub(crate) struct Teaching {
+    pid: String,
+    title: String,
+    talk: bool,
+    win: Arc<dyn TeachWindow>,
+}
+
+impl Studio {
+    /// Closes every browser window an author is still teaching in (the Studio is stopping).
+    pub(crate) fn close_teaching(&self) {
+        for (_, t) in lock(&self.teaching).drain() {
+            t.win.cancel();
+        }
+    }
 }
 
 /// An Auth Profile sign-in window still open, by the id `POST /api/auth-profiles` returned.
@@ -72,6 +90,11 @@ pub fn router(s: &Arc<Studio>) -> Router {
     m(&mut r, "POST", "/api/projects/:pid/git/fetch", git_fetch);
     m(&mut r, "POST", "/api/projects/:pid/git/pull", git_pull);
     m(&mut r, "POST", "/api/projects/:pid/demos", create_demo);
+    m(&mut r, "POST", "/api/projects/:pid/import", import_preview);
+    m(&mut r, "POST", "/api/projects/:pid/teach", start_teach);
+    m(&mut r, "GET", "/api/teach/:teachId", teach_status);
+    m(&mut r, "POST", "/api/teach/:teachId/finish", finish_teach);
+    m(&mut r, "DELETE", "/api/teach/:teachId", cancel_teach);
 
     m(&mut r, "GET", "/api/demos/:did", demo);
     m(&mut r, "PUT", "/api/demos/:did/plan", put_plan);
@@ -82,6 +105,7 @@ pub fn router(s: &Arc<Studio>) -> Router {
     m(&mut r, "PUT", "/api/demos/:did/auth-profile", put_auth_profile);
     m(&mut r, "PUT", "/api/demos/:did/start-point", put_start_point);
     m(&mut r, "POST", "/api/demos/:did/narration", narration);
+    m(&mut r, "POST", "/api/demos/:did/rewrite", rewrite);
     m(&mut r, "POST", "/api/demos/:did/render", render);
 
     m(&mut r, "GET", "/api/jobs", jobs);
@@ -265,6 +289,7 @@ fn new_meta(did: &str, pid: &str, title: &str, state: DemoState) -> DemoMeta {
         title: title.to_string(),
         change: None,
         brief: None,
+        made_from: None,
         state,
         updated_at: now(),
         error: None,
@@ -431,6 +456,12 @@ fn create_demo(s: &Studio, req: &Request) -> HttpResult {
         return planned(subject, Some(change), None, PlanSource::Shas(shas));
     }
 
+    if let Some(file) = body.get("import") {
+        let (name, text) = import_file(file)?;
+        let got = s.engine.import_plan(&name, &text, &c.url).map_err(|e| bad(e.0))?;
+        return draft_demo(s, &pid, &repo, &did, got.plan, format!("Imported from {name}"));
+    }
+
     // A Blank Demo: written by hand on the Live Page, no Change and no planner.
     let title = body::str(&body, "title")?.trim().to_string();
     fs::create_dir_all(&dir).map_err(io_err)?;
@@ -439,6 +470,105 @@ fn create_demo(s: &Studio, req: &Request) -> HttpResult {
     write_meta(&dir, &meta)?;
     announce(&s.env, &pid, &repo, &dir)?;
     new_demo_summary(&repo, &did)
+}
+
+/// A Demo that starts with a Plan nobody planned: one that was imported or taught. It is a draft: its Steps may
+/// still need Narration, and none has a Take.
+fn draft_demo(s: &Studio, pid: &str, repo: &str, did: &str, plan: Plan, made_from: String) -> HttpResult {
+    Ok(Response::ok(&make_draft_demo(s, pid, repo, did, plan, made_from)?))
+}
+
+fn make_draft_demo(s: &Studio, pid: &str, repo: &str, did: &str, plan: Plan, made_from: String) -> HttpResult<d2d_api::DemoSummary> {
+    let dir = demo_dir(pid, did);
+    fs::create_dir_all(&dir).map_err(io_err)?;
+    save_plan(&dir, &plan)?;
+    let meta = DemoMeta {
+        made_from: Some(made_from),
+        start_point_set: Some(false),
+        ..new_meta(did, pid, &plan.title, DemoState::Draft)
+    };
+    write_meta(&dir, &meta)?;
+    announce(&s.env, pid, repo, &dir)?;
+    project_summary(repo)?.demos.into_iter().find(|d| d.id == did).ok_or_else(|| HttpError::new(500, "The new Demo is not listed"))
+}
+
+/// The `{name, text}` of a file to Import. Recordings and tests are small; a megabyte is a wrong file.
+fn import_file(v: &Value) -> HttpResult<(String, String)> {
+    let name = v.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    let text = v.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
+    if text.trim().is_empty() {
+        return Err(bad("Choose a Chrome Recorder export (.json), a Playwright test or a Cypress test"));
+    }
+    if text.len() > 1_000_000 {
+        return Err(bad("That file is too large to be a recording or a test"));
+    }
+    Ok((if name.is_empty() { "recording".to_string() } else { name }, text))
+}
+
+/// What a file would import as, without creating a Demo.
+fn import_preview(s: &Studio, req: &Request) -> HttpResult {
+    let repo = repo_of(req.param("pid"))?;
+    let c = require_config(&repo)?;
+    let (name, text) = import_file(&req.json()?)?;
+    let got = s.engine.import_plan(&name, &text, &c.url).map_err(|e| bad(e.0))?;
+    Ok(Response::ok(&json!({
+        "title": got.plan.title,
+        "source": got.source,
+        "steps": got.plan.steps.len(),
+        "notes": got.notes,
+    })))
+}
+
+// ---- Teach in a browser window ----
+
+/// Opens a browser window on the Target App and watches what the author shows in it.
+fn start_teach(s: &Studio, req: &Request) -> HttpResult {
+    let pid = req.param("pid").to_string();
+    let repo = repo_of(&pid)?;
+    let body = req.json_object()?;
+    let c = require_config(&repo)?;
+    let title = body::str(&body, "title")?.trim().to_string();
+    let start_path = body::opt_str(&body, "startPath")?.map(str::trim).filter(|p| !p.is_empty()).unwrap_or("/").to_string();
+    if !start_path.starts_with('/') {
+        return Err(bad("The start page is a path on the Target App, e.g. /tasks"));
+    }
+    let talk = matches!(body.get("talk"), Some(Value::Bool(true)));
+    let noop: Log = Arc::new(|_: &str| {});
+    ensure_app(&s.env, &repo, &c, &noop, &Cancel::new()).map_err(|e| HttpError::new(409, e.0))?;
+    let win = s
+        .engine
+        .open_teach_window(&TeachOptions { repo: Path::new(&repo), config: &c, start_path: &start_path, talk })
+        .map_err(|e| HttpError::new(409, e.0))?;
+    let teach_id = random_hex(6)?;
+    lock(&s.teaching).insert(teach_id.clone(), Teaching { pid, title, talk, win });
+    Ok(Response::ok(&json!({ "teachId": teach_id })))
+}
+
+fn teach_status(s: &Studio, req: &Request) -> HttpResult {
+    let teaching = lock(&s.teaching);
+    let t = teaching.get(req.param("teachId")).ok_or_else(|| HttpError::new(404, "That window has already closed"))?;
+    let (actions, step, done) = t.win.status();
+    Ok(Response::ok(&json!({ "actions": actions, "step": step, "done": done })))
+}
+
+/// Stops watching and makes what was taught a Demo.
+fn finish_teach(s: &Studio, req: &Request) -> HttpResult {
+    let t = lock(&s.teaching)
+        .remove(req.param("teachId"))
+        .ok_or_else(|| HttpError::new(404, "That window has already closed"))?;
+    let repo = repo_of(&t.pid)?;
+    let taught = t.win.finish(&t.title).map_err(|e| HttpError::new(409, e.0))?;
+    let did = random_hex(6)?;
+    let made = if t.talk { "Shown and talked through in a browser window" } else { "Shown in a browser window" };
+    let demo = make_draft_demo(s, &t.pid, &repo, &did, taught.plan, made.to_string())?;
+    Ok(Response::ok(&json!({ "demo": demo, "notes": taught.notes })))
+}
+
+fn cancel_teach(s: &Studio, req: &Request) -> HttpResult {
+    if let Some(t) = lock(&s.teaching).remove(req.param("teachId")) {
+        t.win.cancel();
+    }
+    Ok(Response::ok(&json!({})))
 }
 
 // ---- Demos ----
@@ -646,6 +776,29 @@ fn narration(s: &Studio, req: &Request) -> HttpResult {
             502,
             format!("The planner could not draft Narration: {}", first_line(&e.0)),
         )),
+    }
+}
+
+/// A Rewrite: the planner changes the Plan the way the author says. The answer is not saved: the view shows what
+/// changed and saves it like any other edit, so it can be undone there.
+fn rewrite(s: &Studio, req: &Request) -> HttpResult {
+    let did = req.param("did");
+    let (_, _, repo) = demo_of(did)?;
+    if s.queue.busy(did) {
+        return Err(HttpError::new(409, "A job is running for this Demo; change the Plan when it finishes"));
+    }
+    let body = req.json_object()?;
+    let plan = draft_plan(body.get("plan").unwrap_or(&Value::Null))?;
+    let say = body::str(&body, "say")?.trim().to_string();
+    if plan.steps.is_empty() {
+        return Err(bad("This Demo has no Steps to change yet"));
+    }
+    let config = require_config(&repo)?;
+    let noop: Log = Arc::new(|_: &str| {});
+    let request = RewriteRequest { repo: Path::new(&repo), config: &config, plan: &plan, say: &say };
+    match s.engine.rewrite(&request, &noop, &Cancel::new()) {
+        Ok(r) => Ok(Response::ok(&json!({ "plan": r.plan, "changes": r.changes }))),
+        Err(e) => Err(HttpError::new(502, format!("The planner could not change the Plan: {}", first_line(&e.0)))),
     }
 }
 

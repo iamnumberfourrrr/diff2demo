@@ -105,6 +105,9 @@ pub struct DemoSummary {
     /// The Brief it was planned from, when there was no Change.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub brief: Option<String>,
+    /// How it was made when not planned: "Imported from tour.spec.ts", "Shown in a browser window".
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub made_from: Option<String>,
     pub state: DemoState,
     /// ISO 8601.
     pub updated_at: String,

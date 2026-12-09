@@ -411,6 +411,7 @@ mod tests {
                 uncommitted: None,
             }),
             brief: None,
+            made_from: None,
             state: DemoState::Draft,
             updated_at: updated.into(),
             steps: 0,

@@ -203,7 +203,7 @@ Define Steps on the live Target App instead of in forms, with no Playwright or w
 | Epic | Acceptance |
 |---|---|
 | **PR/MR URL** ([ADR 0004](./adr/0004-target-app-runs-from-local-checkout.md)) | GitHub, GitLab, and Bitbucket URLs resolve to the branch fetched into a temporary worktree; planner and start command use that worktree; the worktree is removed afterwards. Preview deployments are ignored. |
-| **Brief** | Built early in M2.2 (*Plan without a commit*): Studio *Plan from a Brief* and CLI `--brief`, planned from the start page's accessibility snapshot. Left for M3: letting the planner open more pages than the start page. |
+| **Brief** | Built early in M2.2 (*Plan without a commit*): Studio *Plan from a Brief* and CLI `--brief`, planned from the start page's accessibility snapshot. The planner now also reads up to eight pages the start page links to ([ADR 0014](./adr/0014-plans-without-the-live-page.md)); pages reached only by clicking a button are still unseen. |
 | **Stages** | When a Change touches a surface that cannot be visited directly, the planner proposes a Stage (page plus captured data). The author reviews it in the Studio and commits it to the repository. Storybook story URLs work as Stages with no authoring. `mcp-host/` is replaced by a committed Stage. |
 
 **Dogfood Demo:** the Studio flow of a Stage proposal, reviewed and committed, followed by the Demo that uses it.
