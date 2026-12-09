@@ -17,10 +17,13 @@
 //!   [`write_demo`], [`write_srt`], [`write_preview`], [`write_guide`]; the joined-video types [`Recording`] and
 //!   [`TimelineEntry`].
 //! - [`report`]: [`render_report`] and the data it renders ([`RecordReport`], [`Failure`], [`RepairRecord`]).
+//! - [`listen`]: Talk-through. [`listen::Listening`] records the microphone through ffmpeg; [`listen::transcribe`]
+//!   turns the sound into timed [`d2d_types::taught::Spoken`] segments (OpenAI-compatible endpoint).
 //! - [`digest`]: stable SHA-256 hex of a string, for content-addressed caches.
 
 pub mod digest;
 pub mod ffmpeg;
+pub mod listen;
 pub mod narration;
 pub mod outputs;
 pub mod report;

@@ -13,6 +13,7 @@
 pub mod author;
 pub mod change;
 pub mod detect;
+pub mod import;
 pub mod planner;
 
 mod js;

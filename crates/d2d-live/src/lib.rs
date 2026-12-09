@@ -26,11 +26,15 @@
 //!   typed into. `focus`: leaving a field teaches its pending fill. `flush`: teaches that fill when its value changed;
 //!   call before the field is removed. `click`, `double_click`, `scroll`, `drag`, `select`, `goto`: teach that gesture.
 //!   `key_down`/`key_up`: track modifiers and return the key combo to teach. `press`: teaches a key press in its field.
+//! - `watch::Watch`: Teach in a browser window the author drives by hand (`diff2demo teach`, the Studio's *Show it in a
+//!   browser*). `open` opens the window and starts watching; `counts`, `is_done`; `finish` returns what was taught.
 //!
 //! Synchronous by design: no async runtime. Each Live Page has one lock for its operations; event handlers never take it.
 
 pub mod page;
 pub mod target;
 pub mod teach;
+pub mod watch;
 
 pub use page::open_live_page;
+pub use watch::{Watch, WatchOptions};

@@ -61,12 +61,19 @@ Takes are kept in `<out>.takes/`. The next `render --plan` films only the Steps 
 |---|---|
 | `diff2demo plan --range …` | write `<out>.plan.json` only |
 | `diff2demo plan --uncommitted` | plan from the work not yet committed (modified, staged and new files; a repository with no commits works) |
-| `diff2demo plan --brief "Sign in and export a report"` | plan from a Brief: the planner reads the Target App's start page as it is now; no Change, no git needed |
+| `diff2demo plan --brief "Sign in and export a report"` | plan from a Brief: the planner reads the Target App as it is now, the start page and up to eight pages it links to; no Change, no git needed |
+| `diff2demo teach [--talk] [--start-path /tasks] [--title "…"]` | **Teach in a browser window:** a window opens on the Target App, you show the Demo once, and diff2demo writes the Steps and films them cleanly. Press *New Step* in the page as you move on and *Done* at the end. `--talk` makes it a Talk-through: say what you are showing and your words become the Narration. `--no-film` stops at the Plan |
+| `diff2demo import tour.spec.ts` | **Import** a Chrome DevTools Recorder export (`.json`), a Playwright test or a Cypress test as a Plan. Clicks, typing and checks become Steps (`expect(…).toBeVisible()` becomes a wait), `test.step` names become the Narration to start from, and what has no Action is listed. Nothing is run |
+| `diff2demo rewrite --plan f.plan.json "skip Step 3"` | a **Rewrite:** the planner changes the Plan the way you say and leaves the rest alone, so untouched Steps keep their Takes |
 | `diff2demo render --plan f.plan.json [--retake 2,5]` | film the Steps without a current Take, then write the Demo; no planning |
 | `diff2demo auth login <profile>` | sign in once in a visible browser; reuse with `--profile <profile>` |
 | `diff2demo stats` | the share of Demos publishable with at most one edit, Repair recovery, filming and render time, per planner: read from `<userDir>/ledger.jsonl`, a local file nothing leaves (`--json` for scripts) |
 
-Typical loop: `plan`, edit the JSON, `render --plan`, edit a Step, `render --plan` again (only that Step is filmed).
+Typical loop: `plan`, edit the JSON (or `rewrite` it), `render --plan`, edit a Step, `render --plan` again (only that Step is filmed).
+
+`teach` watches a visible Chrome that diff2demo starts, or a tab in your own Chrome with `--browser attach`, where you are already signed in. Nothing is installed in the browser. It writes what a hand does: clicks, what you typed into a field, choices, Enter and shortcuts, scrolls, drags and addresses you go to; clicks on blank space are left out. A typed password ends up in the Plan as plain text, so sign in with an Auth Profile instead. When a Step has no Narration (no Talk-through), the planner drafts it; without a planner the Plan is saved for you to write the lines.
+
+A Talk-through records the default microphone with ffmpeg (`DIFF2DEMO_MIC=format:device` picks another, e.g. `avfoundation::1`) and sends the sound to a transcriber: OpenAI's `whisper-1` with `OPENAI_API_KEY`, or any server that speaks the same `/v1/audio/transcriptions`, such as a local Whisper server, with `"transcriber": { "baseUrl": "http://localhost:8000" }`. With a local server nothing leaves your machine.
 
 ### Outputs (next to `--out`)
 
@@ -93,7 +100,9 @@ A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to 
 - **Projects:** register repositories, edit their config (or *Detect* it), and plan a Demo from a Change or a Brief. Optionally give the planner a Hint.
   - A Change is one commit or several: tick the commits (shift-click selects a run) and plan one Demo from them all.
   - **Uncommitted changes:** when the project folder has work not yet committed (including new files, or a repository with no commits yet), it is the first row of Changes and plans like a commit.
-  - **Plan from a Brief:** say what the Demo should show. The planner opens the Target App's start page as it is now and writes the Steps from what it sees, so a project with no git (a live website) can be planned too.
+  - **Plan from a Brief:** say what the Demo should show. The planner reads the Target App as it is now, the start page and up to eight pages it links to, and writes the Steps from what it sees, so a project with no git (a live website) can be planned too. Only links are followed; links that read like sign-out or delete are never opened.
+  - **Show it in a browser:** a browser window opens on the Target App. Show the Demo there once and press *Done*; the Studio writes the Steps as a new Demo. Tick *Talk-through* to have what you say become the Narration.
+  - **Import:** choose a Chrome DevTools Recorder export, a Playwright test or a Cypress test. The Studio says what it read and what it left out, then creates the Demo.
   - **Blank Demo:** a title only, no Change and no planner. You show it once on the Live Page and the Studio writes the Steps.
   - The branch control on each Project switches branches (local, or a remote one as a new tracking branch), fetches and pulls (fast-forward only). It is disabled while a job runs for that Project. After a switch or pull, the Target App the Studio started is stopped, so the next job starts it from the new code.
   - Project cards collapse to their header.
@@ -104,6 +113,7 @@ A local web UI at `http://127.0.0.1:4545/`, served by the same CLI. It binds to 
   - **Teach:** what you do on the Live Page is written into the selected Step: clicks, what you typed into a field, dropdown choices, Enter/Escape/Tab and shortcuts, and addresses you go to. When the page was still busy after an Action, the next one first waits for its element. *Next Step* starts a new Step.
   - *Replay to Step N* brings the Live Page to just before that Step. If you browsed away from where the Plan leaves the page, Pick and Teach say the Live Page is **off the Plan** and offer to add a *Go to* first or to Replay. (A single-page app that changes without changing its address is not detected.)
   - The Step pane lists the Setup and every Step. A Step's Actions read as plain sentences; selectors and other details sit under *Advanced*, next to *Pick on page* to point an Action at another element. Collapse the pane to a rail of Step numbers.
+  - **Rewrite** (under the Steps): say what to change, e.g. *skip Step 3* or *end on the report*, and the planner changes the Plan. What changed is listed, and Steps it left alone keep their Takes.
   - *Draft Narration* (one Step, or every empty one) has the planner write the line from the Step's Actions and the Live Page. A Step cannot be filmed without Narration.
   - A sidebar lists every Project and its Demos. Open several Demos as tabs; closing a tab closes its Live Page, and an unwatched Live Page closes after 10 minutes. Every edit autosaves and is validated. Preview each Step's voice.
 - **Film:** each Step is filmed into its own Take, which you can play in its Step. The Live Page pauses while its Demo is being filmed.
@@ -131,6 +141,7 @@ UI development: `scripts/build-ui.sh`, then rebuild `diff2demo` (the UI is embed
   "authProfile": "demo-user",
   "voice": { "provider": "kokoro", "voice": "af_heart", "speed": 1 },
   "planner": { "provider": "openrouter", "model": "meta/muse-spark-1.3-contributor" },
+  "transcriber": { "baseUrl": "http://localhost:8000", "model": "whisper-1" },
   "repairAttempts": 2,
   "outWidth": 1920
 }
@@ -153,6 +164,8 @@ Only `url` is required (or `app`, for an Android app: see [Mobile](#mobile)). `d
   - `remote`: a browser service, with `endpoint` set to a CDP `http://` or `ws://` endpoint (Playwright's own server protocol is not spoken).
 - **`voice.provider`**: `kokoro` (default) is local and offline after a one-time ~90 MB model download. Also `say` (macOS), `openai`, and `elevenlabs`.
 - **`planner.provider`**: `openrouter` (default, model `meta/muse-spark-1.3-contributor`), `anthropic`, `openai`, or `claude-code` (the `claude` CLI). For Ollama or any other OpenAI-compatible server, use `{ "provider": "openai", "baseUrl": "http://localhost:11434/v1", "model": "…" }`. If omitted, the first available of an Anthropic key, an OpenAI key, an OpenRouter key, or `claude` on PATH is used.
+
+- **`transcriber`** (only for a Talk-through): who writes down what you said. Omit it to use OpenAI with `OPENAI_API_KEY`; set `baseUrl` for any OpenAI-compatible transcription server.
 
 Keys never go in the repo. `diff2demo planner` is the guided way: it shows what would be used now, lets you choose OpenRouter, Anthropic, OpenAI, Claude Code or a local OpenAI-compatible server (Ollama), takes the key without echoing it, saves it in `<user dir>/.env` (mode 0600, shared by every project), sends one real one-line request to prove it works, and can record the choice in `diff2demo.config.json` (no key). A mistyped key is not saved unless you say so. `--planner P[:MODEL] [--planner-url URL] [--yes] [--no-test]` skips the questions. A `.env` found upward from the working directory wins over the user one; the environment wins over both. Or set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `ELEVENLABS_API_KEY` in the environment or in a `.env` file (diff2demo reads the nearest `.env` walking up from the working directory). Auth Profiles and voice models live in `~/.config/diff2demo` (`$DIFF2DEMO_HOME` overrides it). `.env` files are git-ignored.
 

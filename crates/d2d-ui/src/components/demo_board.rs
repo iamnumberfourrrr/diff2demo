@@ -35,7 +35,7 @@ pub fn demo_board(mut demos: Vec<DemoSummary>) -> E {
         return E::new("div")
             .class("empty")
             .child(E::new("strong").text("No Demos yet"))
-            .text("Start one below, from commits, a Brief, or a blank page.");
+            .text("Start one below: from commits, a Brief, a browser window you show it in, a recording or test, or a blank page.");
     }
     demos.sort_by(|a, b| rank(a.state).cmp(&rank(b.state)).then_with(|| b.updated_at.cmp(&a.updated_at)));
     E::new("ul")
@@ -92,6 +92,9 @@ fn source(demo: &DemoSummary) -> E {
         return root
             .child(E::new("code").class("sha-chip").text("Brief"))
             .text(&format!(" {brief}"));
+    }
+    if let Some(made) = &demo.made_from {
+        return root.child(E::new("span").class("muted").text(made));
     }
     root.child(E::new("span").class("muted").text("Blank, taught on the Live Page"))
 }

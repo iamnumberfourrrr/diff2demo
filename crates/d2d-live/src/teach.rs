@@ -254,6 +254,17 @@ impl Teacher {
         });
     }
 
+    /// A field's final value, when the page itself reports it (a browser window the author drives).
+    pub fn fill(&mut self, target: &LiveTarget, value: &str) {
+        self.emit(Action::Fill {
+            selector: target.selector.clone(),
+            value: value.to_string(),
+            fingerprint: Some(target.fingerprint.clone()),
+            at: None,
+            wait_for: None,
+        });
+    }
+
     pub fn goto(&mut self, path: &str) {
         self.emit(Action::Goto { path: path.to_string() });
     }

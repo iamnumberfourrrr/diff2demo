@@ -11,6 +11,13 @@ Usage
                                                                          films each Step without a fresh Take (kept in <out>.takes/), then writes the Demo
   diff2demo plan     [--range main...HEAD | --uncommitted | --brief TEXT] [--out demos/feature.mp4]   write <out>.plan.json only
                      --uncommitted: the work not yet committed; --brief: what to show, planned from the app as it is (no git needed)
+  diff2demo teach    [--title TEXT] [--start-path /page] [--talk] [--out demos/feature.mp4] [--no-film]
+                                                                         Teach in a browser window: you click through the Demo once, diff2demo writes the Steps and films them cleanly.
+                                                                         --talk: say what you are showing as you click; your words become the Narration (a Talk-through)
+  diff2demo import   <recording.json | test.spec.ts | test.cy.js> [--out demos/feature.mp4] [--title TEXT]
+                                                                         write a Plan from a Chrome Recorder export, a Playwright test or a Cypress test
+  diff2demo rewrite  --plan file.plan.json 'skip Step 3, and end on the report'
+                                                                         a Rewrite: change the Plan by saying what to change; untouched Steps keep their Takes
   diff2demo init     [--yes] [--force]                                   write diff2demo.config.json
   diff2demo auth login <profile> [--url URL]                             save a signed-in Auth Profile
   diff2demo studio   [repo…] [--port 4545] [--no-open]                   open the Studio (registers the repos, or this one)
@@ -67,6 +74,10 @@ pub struct Flags {
     pub only: Option<String>,
     pub no_test: bool,
     pub device: Option<String>,
+    pub title: Option<String>,
+    pub start_path: Option<String>,
+    pub talk: bool,
+    pub no_film: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -76,11 +87,12 @@ pub struct Parsed {
     pub positionals: Vec<String>,
 }
 
-const VALUE_FLAGS: [&str; 18] = [
+const VALUE_FLAGS: [&str; 20] = [
     "repo", "range", "brief", "plan", "out", "retake", "hint", "url", "start", "browser", "endpoint", "profile", "voice", "planner",
-    "planner-url", "port", "only", "device",
+    "planner-url", "port", "only", "device", "title", "start-path",
 ];
-const BOOL_FLAGS: [&str; 11] = ["uncommitted", "headed", "yes", "force", "no-open", "help", "version", "json", "fix", "online", "no-test"];
+const BOOL_FLAGS: [&str; 13] =
+    ["uncommitted", "headed", "yes", "force", "no-open", "help", "version", "json", "fix", "online", "no-test", "talk", "no-film"];
 
 pub fn parse(args: Vec<String>) -> Result<Parsed> {
     let mut f = Flags::default();
@@ -129,6 +141,8 @@ fn set_bool(f: &mut Flags, n: &str) {
         "fix" => f.fix = true,
         "online" => f.online = true,
         "no-test" => f.no_test = true,
+        "talk" => f.talk = true,
+        "no-film" => f.no_film = true,
         _ => {}
     }
 }
@@ -137,6 +151,8 @@ fn set_value(f: &mut Flags, n: &str, v: String) {
     let v = Some(v);
     match n {
         "repo" => f.repo = v,
+        "title" => f.title = v,
+        "start-path" => f.start_path = v,
         "range" => f.range = v,
         "brief" => f.brief = v,
         "plan" => f.plan = v,

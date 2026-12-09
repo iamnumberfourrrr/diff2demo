@@ -5,7 +5,8 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use d2d_ai::author::{
-    Failure, NarrationRequest, PlanRequest, Repair, draft_narration, plan_demo, planner_repairer,
+    Failure, NarrationRequest, PlanRequest, Repair, RewriteRequest, draft_narration, plan_demo, planner_repairer,
+    rewrite_plan,
 };
 use d2d_ai::change::Change;
 use d2d_ai::planner::{Planner, PlannerRequest};
@@ -271,4 +272,78 @@ fn a_repair_for_a_step_the_plan_lacks_is_an_explicit_error() {
     let repairer = planner_repairer(&planner, Path::new("."), "http://localhost:3000", &log, &cancel);
     let err = repairer.repair(&plan, &failure).expect_err("no step 7");
     assert!(err.0.contains("not in the Plan"), "error: {}", err.0);
+}
+
+fn rewrite<'a>(planner: &'a dyn Planner, plan: &'a Plan, say: &'a str, log: &'a d2d_types::util::Log, cancel: &'a Cancel) -> RewriteRequest<'a> {
+    RewriteRequest {
+        planner,
+        repo: Path::new("."),
+        plan,
+        say,
+        base_url: "http://localhost:3000",
+        app: None,
+        snapshot: Some("- button \"Share\""),
+        log,
+        cancel,
+    }
+}
+
+#[test]
+fn a_rewrite_changes_what_was_asked_and_untouched_actions_keep_their_fingerprints() {
+    let plan = validate_plan(
+        &json!({
+            "version": 2,
+            "title": "Export",
+            "startPath": "/",
+            "steps": [
+                { "narration": "Open the report.", "actions": [ { "action": "goto", "path": "/report" } ] },
+                { "narration": "Look at the chart.", "actions": [ { "action": "highlight", "selector": "#chart", "fingerprint": { "tag": "div", "text": "Chart", "box": { "x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0 } } } ] },
+                { "narration": "Export it.", "actions": [ { "action": "click", "selector": "#export", "fingerprint": { "tag": "button", "text": "Export", "box": { "x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0 } } } ] }
+            ]
+        }),
+        false,
+    )
+    .expect("fixture");
+    // The planner drops Step 2, keeps the export click as it was sent (no Fingerprint), and adds a Step.
+    let answer = json!({
+        "version": 7,
+        "platform": "android",
+        "title": "Export",
+        "startPath": "/",
+        "steps": [
+            { "narration": "Open the report.", "actions": [ { "action": "goto", "path": "/report" } ] },
+            { "narration": "Export it.", "actions": [ { "action": "click", "selector": "#export" } ] },
+            { "narration": "Then share it.", "actions": [ { "action": "click", "selector": "role=button[name=\"Share\"]" } ] }
+        ]
+    })
+    .to_string();
+    let planner = Scripted::new(&[&answer]);
+    let log = null_log();
+    let cancel = Cancel::default();
+    let got = rewrite_plan(&rewrite(&planner, &plan, " skip Step 2 and share at the end ", &log, &cancel)).expect("rewrite");
+
+    assert_eq!(got.steps.len(), 3);
+    assert_eq!(got.steps[1], plan.steps[2], "an unchanged Step comes back whole, Fingerprint included");
+    let v = serde_json::to_value(&got).expect("json");
+    assert_eq!(v["version"], 2, "the planner cannot change the Plan version");
+    assert!(v.get("platform").is_none(), "nor what the Plan films");
+    assert!(v["steps"][2]["actions"][0].get("fingerprint").is_none());
+
+    let prompts = planner.prompts.lock().expect("lock");
+    assert!(prompts[0].contains("The author says: skip Step 2 and share at the end\n"), "{}", prompts[0]);
+    assert!(prompts[0].contains("Step 2: \"Look at the chart.\""), "{}", prompts[0]);
+    assert!(!prompts[0].contains("fingerprint"), "Fingerprints are noise to the planner: {}", prompts[0]);
+    assert!(prompts[0].contains("- button \"Share\""));
+}
+
+#[test]
+fn a_rewrite_needs_words_and_a_valid_answer() {
+    let plan = valid_plan();
+    let log = null_log();
+    let cancel = Cancel::default();
+    let planner = Scripted::new(&[r#"{"version":2,"title":"X","startPath":"/","steps":[]}"#]);
+    let err = rewrite_plan(&rewrite(&planner, &plan, "  ", &log, &cancel)).expect_err("blank");
+    assert!(err.0.starts_with("Say what to change"), "{}", err.0);
+    assert!(planner.prompts.lock().expect("lock").is_empty());
+    rewrite_plan(&rewrite(&planner, &plan, "remove everything", &log, &cancel)).expect_err("a Plan with no Steps is not a Plan");
 }

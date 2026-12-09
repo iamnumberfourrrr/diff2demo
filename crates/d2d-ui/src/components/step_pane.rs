@@ -58,6 +58,12 @@ pub struct PaneState {
     /// Whether the current Step is open; `false` means every Step is collapsed.
     expanded: Signal<bool>,
     drafting: Signal<bool>,
+    /// A Rewrite is with the planner.
+    rewriting: Signal<bool>,
+    /// What the author is asking the Rewrite to change.
+    rewrite_say: Signal<String>,
+    /// What the last Rewrite changed, one line each.
+    rewrite_changes: Signal<Vec<String>>,
     outputs_busy: Signal<bool>,
     pub start: StartState,
 }
@@ -68,6 +74,9 @@ impl PaneState {
             tab: Signal::new(Tab::Plan),
             expanded: Signal::new(true),
             drafting: Signal::new(false),
+            rewriting: Signal::new(false),
+            rewrite_say: Signal::new(String::new()),
+            rewrite_changes: Signal::new(Vec::new()),
             outputs_busy: Signal::new(false),
             start: StartState::new(),
         }
@@ -412,7 +421,7 @@ fn footer(cx: &PaneCtx) -> E {
 
     let (ed, drafting) = (cx.editor.clone(), cx.state.drafting.clone());
     let draft_cx = cx.clone();
-    E::new("div").class("pane-foot").child(add).region(
+    let buttons = E::new("div").class("pane-foot").child(add).region(
         move || (empty_count(&ed), drafting.get()),
         move |key: &(usize, bool)| {
             if key.0 == 0 {
@@ -421,7 +430,75 @@ fn footer(cx: &PaneCtx) -> E {
                 vec![draft_button(&draft_cx, key.0, key.1)]
             }
         },
-    )
+    );
+    E::new("div").class("pane-foot-stack").child(buttons).child(rewrite_box(cx))
+}
+
+/// A Rewrite: the author says what to change ("skip Step 3") and the planner changes the Plan. The answer goes
+/// through the editor like any other edit, so it is saved the same way and Steps it left alone keep their Takes.
+fn rewrite_box(cx: &PaneCtx) -> E {
+    let planner = cx.demo.settings.planner.is_some();
+    let (say, busy, changes) = (cx.state.rewrite_say.clone(), cx.state.rewriting.clone(), cx.state.rewrite_changes.clone());
+    let input = E::new("input")
+        .class("input")
+        .attr("aria-label", "Change the Plan by saying what to change")
+        .attr("placeholder", if planner { "Say what to change, e.g. skip Step 3" } else { "No planner is set up: add a key or install claude" })
+        .bind_flag("disabled", {
+            let (locked, busy) = (cx.locked.clone(), busy.clone());
+            move || locked.get() || busy.get() || !planner
+        })
+        .bind_value(say.clone());
+    let button = E::new("button")
+        .class("btn small")
+        .attr("type", "submit")
+        .bind_flag("disabled", {
+            let (locked, busy, say, editor) = (cx.locked.clone(), busy.clone(), say.clone(), cx.editor.clone());
+            move || locked.get() || busy.get() || !planner || say.with(|s| s.trim().is_empty()) || editor.plan.with(|p| p.steps.is_empty())
+        })
+        .child(icon(Icon::Sparkles, 16))
+        .text_with({
+            let busy = busy.clone();
+            move || if busy.get() { " Rewriting…" } else { " Rewrite" }.to_owned()
+        });
+    let (editor, did, on_error) = (cx.editor.clone(), cx.demo.summary.id.clone(), cx.on_error.clone());
+    let (s_say, s_busy, s_changes) = (say, busy, changes.clone());
+    E::new("form")
+        .class("rewrite")
+        .on_submit(move || {
+            let text = s_say.with_untracked(|s| s.trim().to_owned());
+            if text.is_empty() || s_busy.get_untracked() {
+                return;
+            }
+            s_busy.set(true);
+            s_changes.set(Vec::new());
+            let plan = editor.plan.get_untracked();
+            let (editor, did, on_error, say, busy, changes) =
+                (editor.clone(), did.clone(), on_error.clone(), s_say.clone(), s_busy.clone(), s_changes.clone());
+            spawn_local(async move {
+                match client::rewrite_plan(&did, &plan, &text).await {
+                    Ok(r) if r.changes.is_empty() => changes.set(vec!["Nothing changed: the planner returned the same Plan.".to_owned()]),
+                    Ok(r) => {
+                        let next = r.plan;
+                        editor.edit(move |_: &Plan| next);
+                        changes.set(r.changes);
+                        say.set(String::new());
+                    }
+                    Err(e) => on_error(e.message),
+                }
+                busy.set(false);
+            });
+        })
+        .child(E::new("div").class("rewrite-row").child(input).child(button))
+        .region(
+            move || changes.get(),
+            |lines: &Vec<String>| {
+                if lines.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![E::new("ul").class("muted meta rewrite-changes").attr("role", "status").children(lines.iter().map(|l| E::new("li").text(l)))]
+                }
+            },
+        )
 }
 
 /// Drafts a Narration for every Step that has none. Disabled without a planner, while drafting, or when locked.

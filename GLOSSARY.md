@@ -117,5 +117,17 @@ Choosing an element on the Live Page to be the target of an Action.
 _Avoid_: Select, inspect, locate
 
 **Teach**:
-A Live Page mode in which what the author does by hand is written into the selected Step as Actions.
+Writing what the author does by hand into Steps as Actions. On the Live Page it is a mode that fills the selected Step; in a browser window the author drives (`diff2demo teach`, *Show it in a browser*) it makes a whole Plan, which is then filmed cleanly.
 _Avoid_: Record, capture, codegen
+
+**Talk-through**:
+A Teach in a browser window during which the author says what they are showing; each thing said becomes a Step and its Narration.
+_Avoid_: Voice-over (that is the Narration audio), dictation, live narration
+
+**Import**:
+Making a Plan from a file the author already has: a Chrome DevTools Recorder export, a Playwright test or a Cypress test. Nothing is run.
+_Avoid_: Convert, migrate, upload
+
+**Rewrite**:
+Changing a Plan by saying what to change ("skip Step 3"); the planner edits it, and Steps it leaves alone keep their Takes.
+_Avoid_: Prompt edit, regenerate, re-plan (a Rewrite keeps what was not asked about)

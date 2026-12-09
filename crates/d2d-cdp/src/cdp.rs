@@ -352,19 +352,41 @@ pub fn rewrite_authority(ws_url: &str, hostport: &str) -> String {
     }
 }
 
-/// `GET path` over plain HTTP/1.0 (so the body is never chunked) and parse the JSON body.
+/// `GET path` over plain HTTP/1.1 and parse the JSON body. Chrome's DevTools server answers with a Content-Length
+/// (never chunked) and may keep the connection open, so the body is read to that length. Newer Chromes send an
+/// empty reply to an HTTP/1.0 request.
 pub fn http_get_json(hostport: &str, path: &str) -> Result<Value> {
     let mut s = dial(hostport, Duration::from_secs(3))?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
-    s.write_all(format!("GET {path} HTTP/1.0\r\nHost: {hostport}\r\nConnection: close\r\n\r\n").as_bytes())?;
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\n\r\n").as_bytes())?;
     let mut raw = Vec::new();
-    s.read_to_end(&mut raw).map_err(|e| err!("{hostport}{path}: {e}"))?;
-    let text = String::from_utf8_lossy(&raw);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| err!("{hostport}{path}: malformed HTTP answer"))?;
+    let mut chunk = [0u8; 4096];
+    let (head_end, length) = loop {
+        if let Some(i) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&raw[..i]).to_ascii_lowercase();
+            let length = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok());
+            break (i + 4, length);
+        }
+        match s.read(&mut chunk).map_err(|e| err!("{hostport}{path}: {e}"))? {
+            0 => return Err(err!("{hostport}{path}: malformed HTTP answer")),
+            n => raw.extend_from_slice(&chunk[..n]),
+        }
+    };
+    // Without a length the body ends when the server closes.
+    while length.is_none_or(|n| raw.len() < head_end + n) {
+        match s.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&chunk[..n]),
+            Err(e) if length.is_some() => return Err(err!("{hostport}{path}: {e}")),
+            Err(_) => break,
+        }
+    }
+    let head = String::from_utf8_lossy(&raw[..head_end]);
     if !head.starts_with("HTTP/1.") || !head.lines().next().is_some_and(|l| l.contains(" 200")) {
         return Err(err!("{hostport}{path}: {}", head.lines().next().unwrap_or("no status")));
     }
-    serde_json::from_str(body).map_err(|e| err!("{hostport}{path}: not JSON ({e})"))
+    let end = length.map_or(raw.len(), |n| (head_end + n).min(raw.len()));
+    serde_json::from_slice(&raw[head_end..end]).map_err(|e| err!("{hostport}{path}: not JSON ({e})"))
 }
 
 const MAX_MESSAGE: u64 = 512 << 20;

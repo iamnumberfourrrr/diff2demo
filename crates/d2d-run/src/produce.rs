@@ -17,7 +17,7 @@ use d2d_ai::change::{ChangeSpec, read_change, read_uncommitted};
 use d2d_ai::planner::{Planner, create_planner, default_planner_config};
 use d2d_cdp::auth::load_profile;
 use d2d_cdp::browser::SessionOptions;
-use d2d_cdp::snapshot::snapshot_page;
+use d2d_cdp::snapshot::explore_pages;
 use d2d_media::{Clip, FfmpegPath, RecordReport, create_voice_with, default_voice, narrate_clip, render_report, write_outputs};
 use d2d_types::config::{BrowserSource, DEFAULT_OUT_WIDTH, DEFAULT_REPAIR_ATTEMPTS, ProjectConfig};
 use d2d_types::ledger::{self, Baseline, Entry, Kind, Outcome, baseline_beside, load_baseline};
@@ -173,7 +173,7 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
         let p = planner_of(&mut planner, c, &keys)?;
         let provider = planner_label(p).to_string();
         if let Some(brief) = &o.brief {
-            // No code change: the planner reads the start page as it is now.
+            // No code change: the planner reads the start page and the pages it links to, as they are now.
             let browser = c.browser.clone().unwrap_or_default();
             let auth = auth_state(c)?;
             let page = match c.app.as_ref().filter(|a| a.platform.is_native()) {
@@ -187,7 +187,8 @@ fn produce_inner(o: &ProduceOptions, note: &mut Note) -> ProduceResultT {
                 None => {
                     let mut app = AppGuard(None);
                     app.0 = Some(start_target_app(&c.url, c.start.as_deref(), &o.repo, log, APP_TIMEOUT_S)?);
-                    snapshot_page(&browser, session(c, auth), &c.url)?
+                    log("• Reading the start page and the pages it links to …");
+                    explore_pages(&browser, session(c, auth), &c.url, &|m| log(m))?
                 }
             };
             log(&format!("• Planning from the Brief with {} …", planner_label(p)));

@@ -64,6 +64,7 @@ fn config(port: u16, repair_attempts: Option<u32>) -> ProjectConfig {
         auth_profile: None,
         voice: Some(VoiceConfig { provider: VoiceProviderId::Say, voice: None, model: None, speed: None }),
         planner: None,
+        transcriber: None,
         repair_attempts,
         out_width: None,
     }
