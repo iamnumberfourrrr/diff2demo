@@ -404,6 +404,117 @@ fn condition_name(c: WaitCondition) -> &'static str {
     }
 }
 
+/// What `rewrite_plan` changes a Plan by.
+pub struct RewriteRequest<'a> {
+    pub planner: &'a dyn Planner,
+    pub repo: &'a Path,
+    pub plan: &'a Plan,
+    /// What the author wants changed, in their words (GLOSSARY: Rewrite), e.g. "skip Step 3".
+    pub say: &'a str,
+    pub base_url: &'a str,
+    pub app: Option<&'a AppConfig>,
+    /// Accessibility snapshot of the Target App, when one could be taken: new Actions need real selectors.
+    pub snapshot: Option<&'a str>,
+    pub log: &'a Log,
+    pub cancel: &'a Cancel,
+}
+
+/// A Rewrite: the Plan changed the way the author says, and nothing else. The answer is validated as a whole Plan.
+/// Actions that come back as they went keep their Fingerprints, so untouched Steps stay as they were filmed.
+pub fn rewrite_plan(r: &RewriteRequest<'_>) -> Result<Plan> {
+    let say = r.say.trim();
+    if say.is_empty() {
+        return Err(Error("Say what to change, e.g. \"skip Step 3\"".into()));
+    }
+    let numbered = r
+        .plan
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| format!("Step {}: {}", i + 1, json_str(&s.narration)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let snapshot = match r.snapshot {
+        Some(s) if !s.is_empty() => {
+            format!("\nThe Target App as it is now (accessibility snapshots):\n<page>\n{s}\n</page>\n")
+        }
+        _ => String::new(),
+    };
+    let prompt = format!(
+        r##"Change this Demo Plan the way its author asks. Change only what they ask for.
+{target} Your working directory is the project folder; it may hold the app's source code.
+
+The author says: {say}
+
+The author counts Steps from 1, as listed here:
+{numbered}
+
+The Plan:
+{plan_json}
+{snapshot}
+{actions}
+Rules:
+- Copy every Step, Action and Narration the author did not ask to change exactly as it is, in the same order.
+- When the author asks for a new Action, take its selector from the snapshot or the source; do not invent one.
+- When a removed Step did something later Steps depend on (opening a page, filling a field), keep that Action in a
+  neighbouring Step so the Plan still plays.
+- Narration: friendly, present tense, at most ~25 words. Rewrite a line only when the author asks, or when the
+  change makes it untrue.
+Return ONLY the whole changed Plan as a JSON object, in the same shape."##,
+        target = target_line(r.base_url, r.app),
+        plan_json = for_prompt(r.plan)?,
+        actions = actions_spec(r.plan.platform()),
+    );
+    let text = r.planner.run(&PlannerRequest {
+        system: SYSTEM,
+        prompt: &prompt,
+        cwd: r.repo,
+        log: r.log,
+        cancel: r.cancel,
+    })?;
+    let mut answer = extract_json(&text)?;
+    // What the author cannot change by talking: the Plan's version and what it films.
+    let before = serde_json::to_value(r.plan)?;
+    if let Some(o) = answer.as_object_mut() {
+        for key in ["version", "platform"] {
+            match before.get(key) {
+                Some(v) => o.insert(key.into(), v.clone()),
+                None => o.remove(key),
+            };
+        }
+    }
+    restore_fingerprints(&mut answer, &before);
+    validate_plan(&answer, false)
+}
+
+/// Puts back the Fingerprints `for_prompt` took out, on every Action that came back unchanged.
+fn restore_fingerprints(answer: &mut Value, before: &Value) {
+    let mut lists: Vec<&Value> = before.get("setup").into_iter().collect();
+    for s in before.get("steps").and_then(Value::as_array).into_iter().flatten() {
+        lists.extend(s.get("actions"));
+    }
+    let mut known: Vec<(Value, &Value)> = Vec::new();
+    for a in lists.into_iter().filter_map(Value::as_array).flatten() {
+        let mut bare = a.clone();
+        strip_fingerprints(&mut bare);
+        if bare != *a {
+            known.push((bare, a));
+        }
+    }
+    let restore = |list: Option<&mut Value>| {
+        for a in list.and_then(Value::as_array_mut).into_iter().flatten() {
+            strip_fingerprints(a);
+            if let Some((_, original)) = known.iter().find(|(bare, _)| bare == a) {
+                *a = (*original).clone();
+            }
+        }
+    };
+    restore(answer.get_mut("setup"));
+    for s in answer.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
+        restore(s.get_mut("actions"));
+    }
+}
+
 /// A failing Step or the Setup, as the Repairer sees it. `step` is -1 for the Setup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
