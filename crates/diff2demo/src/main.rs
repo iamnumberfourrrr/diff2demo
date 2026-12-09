@@ -5,6 +5,7 @@ mod doctor;
 mod engine;
 mod planner_setup;
 mod setup;
+mod teach;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -52,6 +53,9 @@ fn run() -> Result<u8> {
         "stats" => stats(f).map(|()| 0),
         "planner" => planner_setup::run(&repo, f).map(|()| 0),
         "render" | "plan" => render(command == "plan", &repo, f),
+        "teach" => teach::teach(&repo, f),
+        "import" => teach::import(rest, &repo, f).map(|()| 0),
+        "rewrite" => teach::rewrite(rest, &repo, f).map(|()| 0),
         "auth" if rest.first().map(String::as_str) == Some("login") && rest.len() > 1 => auth_login(&rest[1], &repo, f).map(|()| 0),
         _ => {
             eprint!("{}", args::HELP);
@@ -101,7 +105,7 @@ fn init(repo: &Path, f: &args::Flags) -> Result<()> {
     Ok(())
 }
 
-fn load(repo: &Path) -> Result<Option<ProjectConfig>> {
+pub(crate) fn load(repo: &Path) -> Result<Option<ProjectConfig>> {
     load_config(repo)
 }
 
@@ -148,11 +152,11 @@ fn setup_cmd(repo: &Path, f: &args::Flags) -> Result<()> {
     setup::run(cfg.as_ref(), only, f.yes, &stderr_log())
 }
 
-fn println_log() -> d2d_types::Log {
+pub(crate) fn println_log() -> d2d_types::Log {
     std::sync::Arc::new(|l| println!("{l}"))
 }
 
-fn render(plan_only: bool, repo: &Path, f: &args::Flags) -> Result<u8> {
+pub(crate) fn render(plan_only: bool, repo: &Path, f: &args::Flags) -> Result<u8> {
     let retake = f.retake.as_deref().map(args::parse_retake).transpose()?.unwrap_or_default();
     let sources: Vec<&str> = [
         f.plan.is_some().then_some("--plan"),

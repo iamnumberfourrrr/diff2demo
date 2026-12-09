@@ -72,8 +72,10 @@ impl Shared {
     }
 
     /// Stamps what the Teacher just wrote with the moment and the page it happened on.
-    fn collect(&self, s: &mut State, secret: bool) {
-        let at_ms = self.now_ms();
+    /// `ago_ms`: how long before now it happened (typing is reported when the field is left).
+    fn collect(&self, s: &mut State, secret: bool, ago_ms: u64) {
+        let earliest = s.actions.last().map_or(0, |a| a.at_ms);
+        let at_ms = self.now_ms().saturating_sub(ago_ms).max(earliest);
         for action in s.teacher.take() {
             s.actions.push(TaughtAction { action, at_ms, url: s.url.clone(), secret });
         }
@@ -130,6 +132,7 @@ fn apply(shared: &Shared, payload: &str) -> bool {
     let mut s = lock(&shared.state);
     let s = &mut *s;
     let mut secret = false;
+    let mut ago_ms = 0;
     match (kind, target) {
         ("mark", _) => {
             // A mark before anything was done, or twice in a row, starts no empty Step.
@@ -152,6 +155,7 @@ fn apply(shared: &Shared, payload: &str) -> bool {
         }
         ("fill", Some(t)) => {
             secret = v.get("secret").and_then(Value::as_bool).unwrap_or(false);
+            ago_ms = v.get("ago").and_then(Value::as_u64).unwrap_or(0);
             s.teacher.fill(&t, v.get("value").and_then(Value::as_str).unwrap_or_default());
         }
         ("select", Some(t)) => s.teacher.select(&t, v.get("value").and_then(Value::as_str).unwrap_or_default()),
@@ -166,7 +170,7 @@ fn apply(shared: &Shared, payload: &str) -> bool {
         }
         _ => return false,
     }
-    shared.collect(s, secret);
+    shared.collect(s, secret, ago_ms);
     true
 }
 
@@ -228,7 +232,7 @@ impl Watch {
             s.url = url.to_owned();
             if own && moved && url != "about:blank" {
                 s.teacher.goto(&goto_path(url, &sh.base_url));
-                sh.collect(s, false);
+                sh.collect(s, false, 0);
             }
         });
         let sh = shared.clone();
@@ -290,6 +294,11 @@ impl Watch {
     pub fn counts(&self) -> (usize, usize) {
         let s = lock(&self.shared.state);
         (s.actions.len(), s.marks.len() + 1)
+    }
+
+    /// When watching began: the moment every taught time counts from.
+    pub fn started(&self) -> Instant {
+        self.shared.started
     }
 
     /// The author pressed *Done* in the page, or closed the tab.

@@ -147,6 +147,10 @@
   // ---- typing: one fill per field, with its final value ----
   const seen = new WeakMap();
   const valueOf = (e) => (e.isContentEditable ? e.innerText : e.value);
+  const typedAt = new WeakMap();
+  addEventListener('input', (e) => {
+    if (e.isTrusted && isTextField(e.target) && !typedAt.has(e.target)) typedAt.set(e.target, performance.now());
+  }, true);
   const noteField = (e) => {
     if (isTextField(e) && !seen.has(e)) seen.set(e, valueOf(e));
   };
@@ -160,7 +164,10 @@
     if (seen.get(e) === value) return;
     seen.set(e, value);
     const target = describe(e);
-    if (target) send({ t: 'fill', target, value, secret: e.tagName === 'INPUT' && e.type === 'password' });
+    // `ago`: how long since the typing began. A fill is told when the field is left, but it happened when it was typed.
+    const began = typedAt.get(e);
+    typedAt.delete(e);
+    if (target) send({ t: 'fill', target, value, ago: began == null ? 0 : Math.max(0, Math.round(performance.now() - began)), secret: e.tagName === 'INPUT' && e.type === 'password' });
   };
 
   let down = null;
@@ -303,7 +310,11 @@
       const step = document.createElement('button');
       step.textContent = 'New Step';
       step.title = 'What you do next starts a new Step of the Demo';
-      step.addEventListener('click', () => send({ t: 'mark' }));
+      step.addEventListener('click', () => {
+        // What was typed so far belongs to the Step that is ending.
+        flushField(document.activeElement);
+        send({ t: 'mark' });
+      });
       const done = document.createElement('button');
       done.className = 'go';
       done.textContent = 'Done';

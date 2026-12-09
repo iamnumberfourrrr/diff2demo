@@ -65,6 +65,8 @@ enum Item {
     Do(Action),
     /// A Step begins here; with a name when the file gave one.
     Cut(Option<String>),
+    /// A named Step's block ended: what follows is cut by the usual rule again.
+    End,
 }
 
 struct Draft {
@@ -115,7 +117,7 @@ fn finish(title: String, items: Vec<Item>, base_url: Option<&str>) -> (Plan, Opt
     let file_origin = first_url.as_deref().and_then(origin_of).map(str::to_owned);
     // Addresses are made relative to the config's Target App, or to the file's own first address without one.
     let origin = base_url.and_then(origin_of).map(str::to_owned).or_else(|| file_origin.clone());
-    let named = items.iter().any(|i| matches!(i, Item::Cut(Some(_))));
+    let mut named = false;
     let mut plan = Plan::new(if title.is_empty() { "Imported Demo".to_string() } else { title }, "/");
     let mut steps: Vec<Step> = Vec::new();
     let mut open = false;
@@ -124,8 +126,14 @@ fn finish(title: String, items: Vec<Item>, base_url: Option<&str>) -> (Plan, Opt
     for item in items {
         match item {
             Item::Cut(name) => {
+                named = name.is_some();
                 steps.push(Step { narration: name.unwrap_or_default(), actions: Vec::new() });
                 open = true;
+                committed = false;
+            }
+            Item::End => {
+                named = false;
+                open = false;
                 committed = false;
             }
             Item::Do(a) => {
@@ -143,7 +151,7 @@ fn finish(title: String, items: Vec<Item>, base_url: Option<&str>) -> (Plan, Opt
                 };
                 started = true;
                 let is_wait = matches!(a, Action::Wait { .. } | Action::WaitUntil { .. });
-                // A file with named steps is cut only where it says so.
+                // A named step is cut only where the file says so.
                 let cut = !named && (matches!(a, Action::Goto { .. }) || (committed && !is_wait));
                 if !open || cut {
                     steps.push(Step { narration: String::new(), actions: Vec::new() });
@@ -204,7 +212,7 @@ fn recorder_selector(step: &Value) -> Option<String> {
 fn recorder(v: &Value) -> Draft {
     let mut d = Draft {
         title: v.get("title").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
-        source: "Chrome Recorder",
+        source: "Chrome Recorder export",
         items: Vec::new(),
         notes: Vec::new(),
     };
@@ -797,13 +805,29 @@ fn expectation(calls: &[Call], d: &mut Draft) {
 fn script(text: &str, dialect: Dialect) -> Draft {
     let mut d = Draft {
         title: String::new(),
-        source: if dialect == Dialect::Playwright { "Playwright" } else { "Cypress" },
+        source: if dialect == Dialect::Playwright { "Playwright test" } else { "Cypress test" },
         items: Vec::new(),
         notes: Vec::new(),
     };
     let mut tests = 0;
+    // Block depth, counted from statements that open (`… {`) and close (`}…`) a block, to know where a
+    // `test.step` ends.
+    let mut depth = 0i32;
+    let mut step_depth: Option<i32> = None;
     for line in statements(text) {
-        let mut s = line.trim().trim_end_matches(';').trim();
+        let whole = line.trim();
+        if whole.starts_with('}') {
+            depth -= 1;
+            if step_depth == Some(depth) {
+                step_depth = None;
+                d.items.push(Item::End);
+            }
+        }
+        let at = depth;
+        if whole.ends_with('{') {
+            depth += 1;
+        }
+        let mut s = whole.trim_end_matches(';').trim();
         for prefix in ["await ", "return ", "void "] {
             s = s.strip_prefix(prefix).unwrap_or(s).trim_start();
         }
@@ -827,6 +851,7 @@ fn script(text: &str, dialect: Dialect) -> Draft {
             "test.step" => {
                 if tests <= 1 {
                     d.items.push(Item::Cut(first_string(s)));
+                    step_depth = Some(at);
                 }
                 continue;
             }
@@ -974,7 +999,7 @@ mod tests {
             {"type": "doubleClick", "frame": [0], "selectors": [["#card"]]}
         ]});
         let got = import("rec.json", &rec.to_string(), Some("http://localhost:4610")).unwrap();
-        assert_eq!(got.source, "Chrome Recorder");
+        assert_eq!(got.source, "Chrome Recorder export");
         assert_eq!(got.plan.title, "Search and report");
         assert_eq!(got.plan.start_path, "/tasks");
         assert_eq!(got.origin.as_deref(), Some("http://localhost:4610"));
@@ -1026,7 +1051,7 @@ test('another', async ({ page }) => {
 });
 "#;
         let got = import("a.spec.ts", spec, Some("http://localhost:4610/")).unwrap();
-        assert_eq!(got.source, "Playwright");
+        assert_eq!(got.source, "Playwright test");
         assert_eq!(got.plan.title, "export a report");
         assert_eq!(got.plan.start_path, "/tasks");
         let label = label_xpath("Search tasks").unwrap();
@@ -1075,6 +1100,28 @@ test('tour', async ({ page }) => {
     }
 
     #[test]
+    fn what_follows_a_named_step_is_cut_by_the_usual_rule() {
+        let spec = r#"
+test('tour', async ({ page }) => {
+  await test.step('Sign in', async () => {
+    await page.goto('/login');
+    await page.locator('#email').fill('a@b.c');
+    await page.locator('#go').click();
+  });
+  await page.locator('#tasks').click();
+  await page.locator('#run').click();
+});"#;
+        let got = import("tour.spec.ts", spec, None).unwrap();
+        let steps = bare(&got.plan);
+        assert_eq!(got.plan.start_path, "/login");
+        assert_eq!(steps.len(), 3, "{steps:?}");
+        assert_eq!(got.plan.steps[0].narration, "Sign in");
+        assert_eq!(steps[0].len(), 2);
+        assert_eq!(got.plan.steps[1].narration, "");
+        assert_eq!(steps[2], vec![json!({"action": "click", "selector": "#run"})]);
+    }
+
+    #[test]
     fn a_cypress_test_becomes_steps() {
         let spec = r#"
 describe('tasks', () => {
@@ -1090,7 +1137,7 @@ describe('tasks', () => {
   })
 })"#;
         let got = import("tasks.cy.js", spec, None).unwrap();
-        assert_eq!(got.source, "Cypress");
+        assert_eq!(got.source, "Cypress test");
         assert_eq!(got.plan.title, "filters the list");
         assert_eq!(got.plan.start_path, "/tasks");
         assert_eq!(got.origin.as_deref(), Some("https://app.example"));
